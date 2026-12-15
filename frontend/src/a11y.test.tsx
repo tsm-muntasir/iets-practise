@@ -51,21 +51,28 @@ function mount(path: string, element: JSX.Element, layout?: JSX.Element) {
 }
 
 describe('automated accessibility checks (axe-core, WCAG 2.1 A and AA rules that work without a browser)', () => {
-  const screens: ReadonlyArray<readonly [string, string, JSX.Element, JSX.Element?]> = [
-    ['login', '/login', <LoginPage />],
-    ['register', '/register', <RegisterPage />],
-    ['forgot password', '/forgot-password', <ForgotPasswordPage />],
-    ['onboarding', '/app/onboarding', <OnboardingPage />],
-    ['dashboard', '/app', <AppHomePage />, <AppLayout />],
-    ['settings', '/app/settings', <SettingsPage />, <AppLayout />],
-    ['home', '/', <HomePage />, <PublicLayout />],
-    ['features', '/features', <FeaturesPage />, <PublicLayout />],
-    ['ielts', '/ielts', <IeltsPage />, <PublicLayout />],
-    ['contact', '/contact', <ContactPage />, <PublicLayout />],
-    ['privacy policy draft', '/privacy', <LegalPage slug="privacy" />, <PublicLayout />],
+  interface ScreenCase {
+    name: string
+    path: string
+    element: JSX.Element
+    layout?: JSX.Element
+  }
+
+  const screens: ScreenCase[] = [
+    { name: 'login', path: '/login', element: <LoginPage /> },
+    { name: 'register', path: '/register', element: <RegisterPage /> },
+    { name: 'forgot password', path: '/forgot-password', element: <ForgotPasswordPage /> },
+    { name: 'onboarding', path: '/app/onboarding', element: <OnboardingPage /> },
+    { name: 'dashboard', path: '/app', element: <AppHomePage />, layout: <AppLayout /> },
+    { name: 'settings', path: '/app/settings', element: <SettingsPage />, layout: <AppLayout /> },
+    { name: 'home', path: '/', element: <HomePage />, layout: <PublicLayout /> },
+    { name: 'features', path: '/features', element: <FeaturesPage />, layout: <PublicLayout /> },
+    { name: 'ielts', path: '/ielts', element: <IeltsPage />, layout: <PublicLayout /> },
+    { name: 'contact', path: '/contact', element: <ContactPage />, layout: <PublicLayout /> },
+    { name: 'privacy policy draft', path: '/privacy', element: <LegalPage slug="privacy" />, layout: <PublicLayout /> },
   ]
 
-  it.each(screens)('%s has no violations', async (_name, path, element, layout) => {
+  it.each(screens)('$name has no violations', async ({ path, element, layout }) => {
     const { container } = mount(path, element, layout)
     expect(await a11yViolations(container)).toEqual([])
   })
