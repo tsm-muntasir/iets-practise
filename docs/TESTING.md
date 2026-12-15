@@ -33,7 +33,7 @@ Source: GitHub Actions on pull request #1 (`phase-1-foundation`), all jobs green
 
 | Suite | Result |
 |---|---|
-| Backend (unit and integration, real PostgreSQL 16) | **150 passed**, line coverage 77 percent |
+| Backend (unit and integration, real PostgreSQL 16) | **150 passed**, line coverage 75 percent |
 | Migrations | Upgrade, downgrade to base, upgrade again, `alembic check` (models match migrations): clean |
 | Backend lint (`ruff check`, `ruff format --check`) and `mypy app` | Clean |
 | Frontend (Vitest, 9 files) | **66 passed** |
