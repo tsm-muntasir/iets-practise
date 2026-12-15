@@ -31,7 +31,7 @@ Exit criteria
 
 Not in Phase 1: onboarding UI polish and the dashboard (Phase 2), payments behaviour (Phase 8), any AI feature.
 
-## Phase 2: User interface
+## Phase 2: User interface (done, CI green, awaiting review)
 
 - Public pages: landing, features, IELTS preparation, pricing, about, contact, privacy, terms.
 - Onboarding wizard (9 data points) saving to the API, with validation and resume.

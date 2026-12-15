@@ -1,4 +1,4 @@
-# API Reference (Phase 1)
+# API Reference (Phases 1 and 2)
 
 Base path `/api/v1`. JSON in, JSON out. In development, interactive docs are served at `/api/docs` (disabled in staging and production). This file lists what exists today. It is updated whenever endpoints change.
 
@@ -45,6 +45,8 @@ Validation failures use status 422 with `code: "validation_error"` and `details.
 | `GET /auth/me` | bearer | Same body as `GET /users/me` |
 | `GET /auth/sessions` | bearer | Active sessions with `current` flag. No token material |
 | `DELETE /auth/sessions/{id}` | bearer | `204`. `404` if the session is not yours |
+| `POST /auth/change-password` | bearer | Body: `{current_password, new_password}`. Ends every other login session and keeps this one, then emails a notice. Lives under `/auth` because only that path receives the refresh cookie, which is how the server knows which session is current. `401 invalid_password`, `400 no_password` (Google-only account), `422 weak_password` |
+| `POST /auth/cancel-deletion` | none | Body: `{token}` from the deletion email. Restores an account that is pending deletion. Single use. `400 invalid_token`, `400 not_pending` |
 | `POST /auth/google/start` | none | Body: `{accept_terms, confirm_age}` (only used if a new account is created). Returns `{authorization_url}`. `503 oauth_not_configured` |
 | `POST /auth/google/callback` | none | Body: `{code, state}`. Same response as login. Errors: `oauth_invalid_state`, `oauth_email_unverified`, `consent_required` (422), `oauth_unavailable` (502) |
 
@@ -52,11 +54,21 @@ Validation failures use status 422 with `code: "validation_error"` and `details.
 
 | Method and path | Auth | Notes |
 |---|---|---|
-| `GET /users/me` | bearer | Account, profile, preferences, goals, roles, `onboarding_completed` |
+| `GET /users/me` | bearer | Account (`has_password` is false for Google-only accounts), profile, preferences, goals, roles, `onboarding_completed` |
 | `PATCH /users/me` | bearer | Any of `full_name, native_language, country, timezone, current_level, ielts_status, ielts_module, target_band, exam_date, daily_minutes`. Unknown fields are ignored. Email, status and roles cannot be changed here |
 | `PUT /users/me/onboarding` | bearer | Body: `native_language, current_level, ielts_status, ielts_module?, target_band?, exam_date?, daily_minutes, goals[], full_name?, timezone?`. `target_band` is in 0.5 steps from 0 to 9. `daily_minutes` is one of 5, 10, 15, 30, 60. `ielts_module` and `target_band` are required when `ielts_status` is `preparing` or `booked`. `exam_date` may not be in the past. Replaces the goal list |
+| `GET /users/me/plan` | bearer | The user's plan and resolved entitlements: plan, then any admin override, then global caps. Free unless a live subscription exists |
+| `POST /users/me/export` | bearer | Returns the user's personal data as a JSON download (`Content-Disposition: attachment`, `no-store`). Rate limited. Excludes password hashes and token values |
+| `POST /users/me/delete-request` | bearer | Body: `{password, confirm: true}`. The password is required when the account has one (`has_password` in `/users/me`). Marks the account `pending_deletion`, ends all sessions, emails a cancel link. Returns `{scheduled_for, grace_days}`. `401 invalid_password`, `422 confirmation_required` |
 | `GET /users/me/preferences` | bearer | `accent` (`en-GB`/`en-US`), `tts_voice`, `feedback_mode`, `recording_retention_days` (0-365), `email_reminders`, `reminder_time` |
 | `PATCH /users/me/preferences` | bearer | Same fields |
+
+## Public
+
+| Method and path | Auth | Notes |
+|---|---|---|
+| `GET /plans` | none | Active plans with their limits, and prices if an admin has added any. `payments_enabled` is false until payments exist. Limits come from the database, so the pricing page cannot disagree with what is enforced |
+| `POST /contact` | none | Body: `{name, email, message (10-2000 chars), website}`. `website` is a honeypot and must be empty. Emails `SUPPORT_EMAIL` with Reply-To set to the sender. The subject is fixed, so user text cannot inject headers. `503 contact_unavailable` when `SUPPORT_EMAIL` is empty. Rate limited per IP |
 
 ## Admin
 
@@ -66,6 +78,10 @@ All admin routes need a database-granted permission. Anonymous callers get `401`
 |---|---|---|
 | `GET /admin/users` | `admin:users:read` | Paginated. Filters: `q` (email or name, literal match), `status` |
 | `GET /admin/system/providers` | `admin:system:read` | State of each AI and speech provider: `configured`, `not_configured` (with the names of missing settings, never values), `disabled`, `dev_fallback` |
+
+## Background jobs
+
+`accounts.purge` (Celery beat, hourly) permanently deletes accounts whose grace period has ended, and removes login sessions that expired more than 30 days ago and one-time tokens more than 7 days after use or expiry.
 
 ## Not built yet
 
