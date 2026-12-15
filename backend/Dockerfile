@@ -5,9 +5,9 @@
 FROM python:3.11-slim-bookworm AS builder
 ENV PIP_NO_CACHE_DIR=1 PIP_DISABLE_PIP_VERSION_CHECK=1
 WORKDIR /build
-COPY requirements.txt ./
+COPY requirements.lock ./
 # argon2-cffi, asyncpg and cryptography ship wheels for this platform, so no compiler is needed.
-RUN python -m venv /opt/venv && /opt/venv/bin/pip install -r requirements.txt
+RUN python -m venv /opt/venv && /opt/venv/bin/pip install --require-hashes -r requirements.lock
 
 FROM python:3.11-slim-bookworm AS runtime
 ENV PATH="/opt/venv/bin:$PATH" \
@@ -33,8 +33,8 @@ CMD ["uvicorn", "app.main:app_factory", "--factory", "--host", "0.0.0.0", "--por
 # ---- test image: adds dev dependencies and tests (used by CI) ----------------------------------
 FROM runtime AS test
 USER root
-COPY requirements-dev.txt ./
-RUN pip install -r requirements-dev.txt
+COPY requirements-dev.lock ./
+RUN pip install --require-hashes -r requirements-dev.lock
 COPY --chown=app:app tests ./tests
 COPY --chown=app:app pyproject.toml ./
 USER app
