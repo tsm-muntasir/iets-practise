@@ -35,7 +35,9 @@ jobs:
           done
       - name: package-lock.json
         working-directory: frontend
-        run: npm install --package-lock-only --ignore-scripts
+        run: |
+          rm -f package-lock.json
+          npm install --package-lock-only --ignore-scripts
       - name: Commit changes
         run: |
           git config user.name "github-actions[bot]"
