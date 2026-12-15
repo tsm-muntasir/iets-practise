@@ -261,3 +261,39 @@
   width: 100%;
   max-width: 460px;
 }
+
+/* allowances */
+.allowance-row {
+  padding: 0.75rem 0;
+  border-bottom: 1px solid var(--sm-border);
+}
+
+.allowance-row:last-child {
+  border-bottom: 0;
+}
+
+.allowance-ok {
+  color: var(--sm-success);
+}
+
+.allowance-warn {
+  color: var(--sm-warning);
+  font-weight: 600;
+}
+
+.allowance-full {
+  color: var(--sm-danger);
+  font-weight: 700;
+}
+
+.allowance-bar-ok {
+  background-color: var(--sm-teal);
+}
+
+.allowance-bar-warn {
+  background-color: var(--sm-warning);
+}
+
+.allowance-bar-full {
+  background-color: var(--sm-danger);
+}

@@ -10,6 +10,7 @@ import { LoginPage } from './features/auth/pages/LoginPage'
 import { RegisterPage } from './features/auth/pages/RegisterPage'
 import { OnboardingPage } from './features/onboarding/OnboardingPage'
 import { SettingsPage } from './features/settings/SettingsPage'
+import { SubscriptionPage } from './features/subscription/SubscriptionPage'
 import { AppLayout } from './layouts/AppLayout'
 import { PublicLayout } from './layouts/PublicLayout'
 import { ContactPage } from './pages/public/ContactPage'
@@ -40,7 +41,13 @@ vi.mock('./services/publicApi', () => ({
     }),
 }))
 vi.mock('./services/authApi', () => ({ listSessions: () => Promise.resolve([]), startGoogle: vi.fn(), resendVerification: vi.fn() }))
-vi.mock('./services/usersApi', () => ({}))
+vi.mock('./services/usersApi', () => ({
+  fetchMyPlan: () => Promise.resolve({ plan_code: 'free', plan_name: 'Free', source: 'plan', entitlements: { speaking_minutes_per_day: 10, mock_tests_per_month: 1, report_detail: 'basic', grammar_vocab_analysis: 'basic', pronunciation_lab: false, analytics_level: 'basic', study_plan: false, priority_processing: false, history_days: 7, vocabulary_notebook_limit: 100, ai_text_requests_per_day: 30, max_concurrent_sessions: 1, monthly_cost_ceiling_usd: null } }),
+  fetchAllowances: () => Promise.resolve([
+    { feature: 'speaking_seconds', unit: 'seconds', limit: 600, used: 480, remaining: 120, resets_at: '2099-01-01T00:00:00Z', warning: 'near_limit' },
+    { feature: 'mock_tests', unit: 'count', limit: 1, used: 1, remaining: 0, resets_at: '2099-01-01T00:00:00Z', warning: 'exhausted' },
+  ]),
+}))
 
 function mount(path: string, element: JSX.Element, layout?: JSX.Element) {
   return render(
@@ -80,6 +87,12 @@ describe('automated accessibility checks (axe-core, WCAG 2.1 A and AA rules that
   it('pricing has no violations once plans have loaded', async () => {
     const { container } = mount('/pricing', <PricingPage />, <PublicLayout />)
     await screen.findByRole('heading', { name: 'Free' })
+    expect(await a11yViolations(container)).toEqual([])
+  })
+
+  it('subscription, with allowance bars in warning and full states, has no violations', async () => {
+    const { container } = mount('/app/subscription', <SubscriptionPage />, <AppLayout />)
+    await screen.findByText('AI speaking practice today')
     expect(await a11yViolations(container)).toEqual([])
   })
 

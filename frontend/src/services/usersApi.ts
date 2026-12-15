@@ -1,4 +1,5 @@
 import type {
+  Allowance,
   DeletionScheduled,
   Me,
   MyPlan,
@@ -33,4 +34,8 @@ export async function requestDeletion(password: string | null): Promise<Deletion
 export async function exportMyData(): Promise<Blob> {
   const response = await http.post<Blob>('/users/me/export', null, { responseType: 'blob' })
   return response.data
+}
+
+export async function fetchAllowances(): Promise<Allowance[]> {
+  return (await http.get<{ allowances: Allowance[] }>('/usage/allowances')).data.allowances
 }

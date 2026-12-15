@@ -169,3 +169,13 @@ export interface PreferencesPatch {
   recording_retention_days?: number
   email_reminders?: boolean
 }
+
+export interface Allowance {
+  feature: 'speaking_seconds' | 'mock_tests' | 'ai_text_requests'
+  unit: 'seconds' | 'count'
+  limit: number
+  used: number
+  remaining: number
+  resets_at: string
+  warning: 'near_limit' | 'exhausted' | null
+}
