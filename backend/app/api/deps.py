@@ -9,6 +9,7 @@ from fastapi import Depends, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from app.ai.gateway import AIGateway
 from app.core.config import Settings
 from app.core.db import session_scope
 from app.core.errors import AppError, Forbidden, TooManyRequests, Unauthorized
@@ -36,6 +37,7 @@ class AppState:
     email: EmailSender
     http: httpx.AsyncClient
     google_id_token_verifier: IdTokenVerifier = verify_google_id_token
+    gateway: AIGateway | None = None
 
 
 def get_state(request: Request) -> AppState:

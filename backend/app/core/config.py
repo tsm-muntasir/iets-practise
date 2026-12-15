@@ -79,6 +79,8 @@ class Settings(BaseSettings):
 
     # Provider selection (see docs/PROVIDERS.md). "none" disables a capability.
     llm_provider: str = "none"
+    # Optional second provider, tried only when the first is unavailable. "none" disables it.
+    llm_fallback_provider: str = "none"
     stt_provider: str = "none"
     tts_provider: str = "none"
     pronunciation_provider: str = "none"
@@ -146,6 +148,7 @@ class Settings(BaseSettings):
 
         return {
             "LLM_PROVIDER": self.llm_provider,
+            "LLM_FALLBACK_PROVIDER": self.llm_fallback_provider,
             "STT_PROVIDER": self.stt_provider,
             "TTS_PROVIDER": self.tts_provider,
             "PRONUNCIATION_PROVIDER": self.pronunciation_provider,

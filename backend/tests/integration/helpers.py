@@ -41,3 +41,23 @@ async def signed_in(client: httpx.AsyncClient, emails, email: str) -> str:
     response = await login(client, email)
     assert response.status_code == 200, response.text
     return response.json()["access_token"]
+
+
+async def grant_role(engine, email: str, role: str) -> None:
+    from sqlalchemy import text
+
+    async with engine.begin() as conn:
+        await conn.execute(
+            text(
+                "INSERT INTO user_roles (user_id, role_id) "
+                "SELECT u.id, r.id FROM users u, roles r WHERE u.email = :e AND r.name = :r"
+            ),
+            {"e": email, "r": role},
+        )
+
+
+async def user_id(engine, email: str):
+    from sqlalchemy import text
+
+    async with engine.connect() as conn:
+        return (await conn.execute(text("SELECT id FROM users WHERE email = :e"), {"e": email})).scalar_one()

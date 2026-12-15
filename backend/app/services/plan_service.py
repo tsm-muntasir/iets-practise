@@ -1,15 +1,28 @@
-"""Reads plans and resolves what a user is entitled to. Enforcement of quotas arrives in Phase 3 and 8."""
+"""Reads plans and resolves what a user is entitled to."""
 
 import uuid
+from dataclasses import dataclass
 from datetime import datetime
+from typing import Any
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.entitlements import resolve_entitlements
+from app.models.ai_ops import SystemSetting
 from app.models.billing import PlanPrice, Subscription, SubscriptionPlan, UserEntitlementOverride
 
 LIVE_STATUSES = ("active", "trialing", "past_due")
+GLOBAL_CAPS_KEY = "entitlement_caps"
+
+
+@dataclass(frozen=True)
+class ResolvedPlan:
+    plan: SubscriptionPlan
+    entitlements: dict[str, Any]
+    source: str  # "plan" or "plan+override"
+    # The subscription that is currently granting the plan, if any. Monthly quotas follow its billing period.
+    subscription: Subscription | None
 
 
 class PlanService:
@@ -42,10 +55,8 @@ class PlanService:
             by_plan.setdefault(price.plan_id, []).append(price)
         return [(p, by_plan.get(p.id, [])) for p in plans]
 
-    async def for_user(
-        self, user_id: uuid.UUID, now: datetime
-    ) -> tuple[SubscriptionPlan, dict[str, object], str]:
-        """The user's current plan and resolved entitlements. No live subscription means Free."""
+    async def resolve(self, user_id: uuid.UUID, now: datetime) -> ResolvedPlan:
+        """Plan, then admin override, then global caps. No live subscription means Free."""
         subscription = (
             await self.db.execute(
                 select(Subscription).where(
@@ -53,15 +64,16 @@ class PlanService:
                 )
             )
         ).scalar_one_or_none()
-        code = "free"
+        code, granting = "free", None
         if subscription is not None:
-            active = subscription.status != "past_due" or (
+            in_grace = subscription.status != "past_due" or (
                 subscription.grace_until is not None and subscription.grace_until > now
             )
-            if active and (subscription.current_period_end is None or subscription.current_period_end > now):
-                plan = await self.db.get(SubscriptionPlan, subscription.plan_id)
-                if plan is not None:
-                    code = plan.code
+            in_period = subscription.current_period_end is None or subscription.current_period_end > now
+            if in_grace and in_period:
+                granted = await self.db.get(SubscriptionPlan, subscription.plan_id)
+                if granted is not None:
+                    code, granting = granted.code, subscription
         plan = (
             await self.db.execute(select(SubscriptionPlan).where(SubscriptionPlan.code == code))
         ).scalar_one()
@@ -77,5 +89,16 @@ class PlanService:
                 .limit(1)
             )
         ).scalar_one_or_none()
-        resolved = resolve_entitlements(plan.entitlements, override.entitlements if override else None)
-        return plan, resolved, "plan+override" if override else "plan"
+        caps_row = await self.db.get(SystemSetting, GLOBAL_CAPS_KEY)
+        resolved = resolve_entitlements(
+            plan.entitlements,
+            override.entitlements if override else None,
+            caps_row.value if caps_row else None,
+        )
+        return ResolvedPlan(plan, resolved, "plan+override" if override else "plan", granting)
+
+    async def for_user(
+        self, user_id: uuid.UUID, now: datetime
+    ) -> tuple[SubscriptionPlan, dict[str, Any], str]:
+        resolved = await self.resolve(user_id, now)
+        return resolved.plan, resolved.entitlements, resolved.source

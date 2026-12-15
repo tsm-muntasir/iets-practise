@@ -35,7 +35,9 @@ async def engine(migrated_database: str) -> AsyncIterator[AsyncEngine]:
     eng = create_async_engine(migrated_database)
     async with eng.begin() as conn:
         # Seed tables (roles, permissions, role_permissions, subscription_plans) are kept.
-        await conn.execute(text("TRUNCATE users, webhook_events, plan_prices CASCADE"))
+        await conn.execute(
+            text("TRUNCATE users, webhook_events, plan_prices, ai_usage_logs, system_settings CASCADE")
+        )
     yield eng
     await eng.dispose()
 
@@ -87,20 +89,30 @@ def test_settings(migrated_database: str):
 
 
 @pytest.fixture
-def app_state(test_settings, engine: AsyncEngine, emails: CapturingEmailSender):
+def fake_llm():
+    from tests.support.fakes import FakeLLM
+
+    return FakeLLM()
+
+
+@pytest.fixture
+def app_state(test_settings, engine: AsyncEngine, emails: CapturingEmailSender, fake_llm):
     from sqlalchemy.ext.asyncio import async_sessionmaker
 
+    from app.ai.gateway import AIGateway
     from app.api.deps import AppState
     from app.core.kv import InMemoryKeyValueStore
     from app.core.rate_limit import InMemoryRateLimiter
 
+    factory = async_sessionmaker(engine, expire_on_commit=False)
     return AppState(
         settings=test_settings,
-        session_factory=async_sessionmaker(engine, expire_on_commit=False),
+        session_factory=factory,
         limiter=InMemoryRateLimiter(),
         kv=InMemoryKeyValueStore(),
         email=emails,
         http=httpx.AsyncClient(),
+        gateway=AIGateway(session_factory=factory, llm=fake_llm),
     )
 
 

@@ -5,17 +5,32 @@ the RBAC tests prove that ordinary users and anonymous callers are refused. The 
 admin API is built in Phase 9.
 """
 
-from typing import Annotated
+from datetime import UTC, date, datetime, timedelta
+from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, Query
+from sqlalchemy import func, select
 
-from app.api.deps import Db, State, require_permission
+from app.ai.gateway import PRICING_KEY
+from app.ai.library import CONNECTIVITY_CHECK
+from app.ai.pricing import PricingError, parse_entries
+from app.api.deps import Client, Db, State, require_permission
+from app.core.errors import AppError
+from app.core.provider_errors import ProviderError
 from app.core.provider_status import evaluate_all
-from app.repositories.users import UserRepository
+from app.models.ai_ops import AiUsageLog
+from app.models.identity import User
+from app.repositories.settings import SettingsRepository
+from app.repositories.users import AuthRepository, UserRepository
+from app.schemas.ai import PricingIn, PricingOut, ProviderTestResult
 from app.schemas.common import Page
 from app.schemas.users import AdminUserOut
 
 router = APIRouter(prefix="/admin", tags=["admin"])
+
+_NO_PRICES = (
+    "No prices are configured, so AI cost is shown as unknown and per-user cost ceilings cannot take effect."
+)
 
 
 @router.get(
@@ -52,3 +67,165 @@ async def list_users(
 async def provider_status(state: State) -> dict[str, list[dict[str, object]]]:
     statuses = evaluate_all(state.settings.provider_settings(), state.settings.app_env)
     return {"providers": [s.public_dict() for s in statuses.values()]}
+
+
+@router.post("/system/providers/llm/test", response_model=ProviderTestResult)
+async def test_llm(
+    state: State,
+    db: Db,
+    client: Client,
+    admin: Annotated[User, Depends(require_permission("admin:system:write"))],
+) -> ProviderTestResult:
+    """Make one tiny real call through the same path every feature uses. This is how to confirm that a new
+    API key and model name work. It costs a few tokens and is not charged to anyone's allowance."""
+    if state.gateway is None:
+        raise AppError("The AI gateway is not available.", code="ai_not_configured", status_code=503)
+    AuthRepository(db).add_audit(
+        action="admin.ai_provider_tested", actor_user_id=admin.id, ip=client.ip, meta={"capability": "llm"}
+    )
+    await db.commit()
+    try:
+        result = await state.gateway.run(CONNECTIVITY_CHECK, {"word": "ping"}, feature="admin.provider_test")
+    except ProviderError as exc:
+        return ProviderTestResult(
+            ok=False, error_code=exc.code, message=_PROVIDER_MESSAGES.get(exc.code, "The call failed.")
+        )
+    return ProviderTestResult(
+        ok=True,
+        provider=result.provider,
+        model=result.model,
+        latency_ms=result.latency_ms,
+        input_tokens=result.usage.input_tokens,
+        output_tokens=result.usage.output_tokens,
+        attempts=result.attempts,
+        dev_fallback=result.is_dev_fallback,
+        message="The development fallback answered. No vendor was contacted."
+        if result.is_dev_fallback
+        else None,
+    )
+
+
+# What an admin is told. These never include the vendor's own error text, which can echo request details.
+_PROVIDER_MESSAGES = {
+    "provider_not_configured": (
+        "No language model provider is configured. The status list shows what is missing."
+    ),
+    "provider_auth_error": "The provider rejected the API key or its permissions.",
+    "provider_quota_exhausted": "The provider account is out of credit or at its spend limit.",
+    "provider_rate_limited": "The provider is rate limiting requests. Try again shortly.",
+    "provider_timeout": "The provider did not answer in time.",
+    "provider_unavailable": "The provider could not be reached or had an error.",
+    "provider_circuit_open": "Calls are paused after repeated failures and will resume shortly.",
+    "provider_bad_request": "The provider rejected the request. Check the model supports structured output.",
+    "ai_output_invalid": "The model replied, but not in the required format.",
+    "ai_output_truncated": "The model's reply was cut off.",
+    "ai_refused": "The model declined to answer.",
+}
+
+
+@router.get("/ai-usage", dependencies=[Depends(require_permission("admin:system:read"))])
+async def ai_usage(db: Db, days: Annotated[int, Query(ge=1, le=365)] = 30) -> dict[str, Any]:
+    """Calls, tokens and cost for the last `days` days. Cost counts only calls whose price was known."""
+    since = datetime.now(UTC) - timedelta(days=days)
+    where = AiUsageLog.created_at >= since
+    ok = AiUsageLog.status == "ok"
+
+    async def grouped(*columns: Any) -> list[dict[str, Any]]:
+        rows = await db.execute(
+            select(
+                *columns,
+                func.count().label("calls"),
+                func.count().filter(ok).label("ok"),
+                func.coalesce(func.sum(AiUsageLog.input_tokens), 0).label("input_tokens"),
+                func.coalesce(func.sum(AiUsageLog.output_tokens), 0).label("output_tokens"),
+                func.coalesce(func.sum(AiUsageLog.cost_micro_usd), 0).label("cost_micro_usd"),
+                func.count()
+                .filter(ok & AiUsageLog.cost_micro_usd.is_(None))
+                .label("calls_with_unknown_cost"),
+            )
+            .where(where)
+            .group_by(*columns)
+            .order_by(*columns)
+        )
+        return [{k: (str(v) if isinstance(v, date) else v) for k, v in r._mapping.items()} for r in rows]
+
+    totals = (
+        (
+            await db.execute(
+                select(
+                    func.count().label("calls"),
+                    func.count().filter(ok).label("ok"),
+                    func.coalesce(func.sum(AiUsageLog.input_tokens), 0).label("input_tokens"),
+                    func.coalesce(func.sum(AiUsageLog.output_tokens), 0).label("output_tokens"),
+                    func.coalesce(func.sum(AiUsageLog.cost_micro_usd), 0).label("cost_micro_usd"),
+                    func.count()
+                    .filter(ok & AiUsageLog.cost_micro_usd.is_(None))
+                    .label("calls_with_unknown_cost"),
+                    func.count().filter(AiUsageLog.is_dev_fallback.is_(True)).label("dev_fallback_calls"),
+                ).where(where)
+            )
+        )
+        .one()
+        ._mapping
+    )
+    day = func.date(AiUsageLog.created_at).label("day")
+    return {
+        "days": days,
+        "totals": dict(totals),
+        "cost_note": "Cost sums calls with a known price. Calls without a price are unknown, not zero.",
+        "by_provider": await grouped(AiUsageLog.provider, AiUsageLog.model),
+        "by_feature": await grouped(AiUsageLog.feature),
+        "by_status": await grouped(AiUsageLog.status),
+        "by_day": await grouped(day),
+        "failure_rate": _rate(totals["calls"], totals["ok"]),
+    }
+
+
+def _rate(calls: int, ok: int) -> float | None:
+    return None if calls == 0 else round((calls - ok) / calls, 4)
+
+
+@router.get(
+    "/system/ai-pricing",
+    response_model=PricingOut,
+    dependencies=[Depends(require_permission("admin:system:read"))],
+)
+async def get_pricing(db: Db) -> PricingOut:
+    stored = await SettingsRepository(db).get(PRICING_KEY)
+    entries = stored.get("entries", []) if stored else []
+    return PricingOut(entries=entries, configured=bool(entries), warning=None if entries else _NO_PRICES)
+
+
+@router.put("/system/ai-pricing", response_model=PricingOut)
+async def put_pricing(
+    body: PricingIn,
+    db: Db,
+    client: Client,
+    admin: Annotated[User, Depends(require_permission("admin:system:write"))],
+) -> PricingOut:
+    """Prices are USD per million tokens, copied from the vendor's current price list. Never guessed."""
+    try:
+        parsed = parse_entries([e.model_dump(mode="json") for e in body.entries])
+    except PricingError as exc:
+        raise AppError(str(exc), code="invalid_pricing", status_code=422) from exc
+    entries = [
+        {
+            "provider": e.provider,
+            "model": e.model,
+            "input_per_million_usd": str(e.input_per_million_usd.normalize()),
+            "output_per_million_usd": str(e.output_per_million_usd.normalize()),
+            "effective_from": e.effective_from.isoformat(),
+        }
+        for e in parsed
+    ]
+    repo = SettingsRepository(db)
+    before = await repo.get(PRICING_KEY)
+    await repo.put(PRICING_KEY, {"entries": entries}, admin.id)
+    AuthRepository(db).add_audit(
+        action="admin.ai_pricing_updated",
+        actor_user_id=admin.id,
+        ip=client.ip,
+        meta={"entries_before": len((before or {}).get("entries", [])), "entries_after": len(entries)},
+    )
+    await db.commit()
+    return PricingOut(entries=entries, configured=bool(entries), warning=None if entries else _NO_PRICES)
