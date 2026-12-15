@@ -2,11 +2,13 @@ import type { ReactNode } from 'react'
 
 import type { Feature } from '../../content/marketing'
 
-export function FeatureCard({ feature }: { feature: Feature }) {
+export function FeatureCard({ feature, headingLevel = 3 }: { feature: Feature; headingLevel?: 2 | 3 }) {
+  // The page chooses the level, so the heading outline never skips a level.
+  const Heading = headingLevel === 2 ? 'h2' : 'h3'
   return (
     <article className="feature-card h-100">
       <div className="d-flex align-items-start justify-content-between gap-2 mb-2">
-        <h3 className="h6 mb-0">{feature.title}</h3>
+        <Heading className="h6 mb-0">{feature.title}</Heading>
         <span className={`badge ${feature.status === 'available' ? 'text-bg-success' : 'text-bg-light border'}`}>
           {feature.status === 'available' ? 'Available' : 'Coming soon'}
         </span>

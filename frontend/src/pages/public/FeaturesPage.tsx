@@ -13,7 +13,7 @@ export function FeaturesPage() {
         <div className="row g-3">
           {FEATURES.map((f) => (
             <div key={f.title} className="col-md-6">
-              <FeatureCard feature={f} />
+              <FeatureCard feature={f} headingLevel={2} />
             </div>
           ))}
         </div>
