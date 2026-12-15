@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 
 import * as authApi from '../services/authApi'
 import { tokens } from '../services/apiClient'
@@ -24,6 +24,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [status, setStatus] = useState<AuthStatus>('loading')
   const [user, setUser] = useState<Me | null>(null)
   const [sessionEnded, setSessionEnded] = useState(false)
+  // The session-ended listener is registered once, so it reads the latest status through a ref.
+  const statusRef = useRef<AuthStatus>('loading')
+  useEffect(() => {
+    statusRef.current = status
+  }, [status])
 
   const loadUser = useCallback(async () => {
     setUser(await authApi.fetchMe())
@@ -51,13 +56,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, [loadUser])
 
-  // A refresh that proves the session is over sends the user back to the login page.
+  // A refresh that proves the session is over sends the user back to the login page. The message
+  // "your session has ended" is only right for someone who was signed in. A first-time visitor
+  // whose silent restore finds no session is simply signed out.
   useEffect(
     () =>
       tokens.onSessionEnded(() => {
+        const wasSignedIn = statusRef.current === 'authenticated'
         setUser(null)
         setStatus('anonymous')
-        setSessionEnded(true)
+        if (wasSignedIn) setSessionEnded(true)
       }),
     [],
   )

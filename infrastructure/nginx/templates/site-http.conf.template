@@ -1,0 +1,15 @@
+# HTTP-only edge (NGINX_TLS=off). Use for the very first deploy, before a certificate exists,
+# and for local production-like testing. Do not serve real users over this configuration.
+
+limit_req_zone $binary_remote_addr zone=auth:10m rate=10r/s;
+map $http_upgrade $connection_upgrade { default upgrade; '' close; }
+
+server_tokens off;
+
+server {
+    listen 80;
+    server_name ${SERVER_NAME};
+
+    location /.well-known/acme-challenge/ { root /var/www/certbot; }
+    include /etc/nginx/templates-src/common-locations.inc;
+}

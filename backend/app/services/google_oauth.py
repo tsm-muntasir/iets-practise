@@ -47,11 +47,22 @@ STATE_TTL_SECONDS = 600
 IdTokenVerifier = Callable[[str, str], Awaitable[dict[str, Any]]]
 
 
+_jwks_client: jwt.PyJWKClient | None = None
+
+
+def _get_jwks_client() -> jwt.PyJWKClient:
+    """One shared client, so Google's signing keys are cached between sign-ins (PyJWT refreshes them)."""
+    global _jwks_client
+    if _jwks_client is None:
+        _jwks_client = jwt.PyJWKClient(JWKS_URL, cache_keys=True)
+    return _jwks_client
+
+
 async def verify_google_id_token(id_token: str, client_id: str) -> dict[str, Any]:
     """Verify signature (Google's published keys), audience, issuer and expiry."""
 
     def _verify() -> dict[str, Any]:
-        signing_key = jwt.PyJWKClient(JWKS_URL, cache_keys=True).get_signing_key_from_jwt(id_token)
+        signing_key = _get_jwks_client().get_signing_key_from_jwt(id_token)
         return jwt.decode(
             id_token,
             signing_key.key,
