@@ -33,12 +33,16 @@ async def test_every_admin_route_in_the_app_is_permission_guarded(client, emails
 
     app = create_app(test_settings, app_state)
     access = await signed_in(client, emails, "ada@example.com")
-    admin_routes = [
-        (route.path, method)
-        for route in app.routes
-        if getattr(route, "path", "").startswith(f"{API}/admin")
-        for method in sorted(getattr(route, "methods", set()) - {"HEAD", "OPTIONS"})
-    ]
+    # include_router() flattens routes, so each carries its full path. Match on that, and use the
+    # OpenAPI schema (which lists every real route) as a cross-check.
+    admin_routes = sorted(
+        {
+            (path, method.upper())
+            for path, ops in app.openapi()["paths"].items()
+            if path.startswith(f"{API}/admin")
+            for method in ops
+        }
+    )
     assert admin_routes, "no admin routes found"
     for path, method in admin_routes:
         assert "{" not in path, f"{path}: extend this test to supply path parameters"

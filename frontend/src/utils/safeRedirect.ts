@@ -7,7 +7,7 @@ export function safeRedirectPath(candidate: string | null | undefined, fallback 
   // Must start with a single "/", must not be protocol-relative ("//host") or contain
   // backslashes, control characters, or a scheme.
   if (!candidate.startsWith('/') || candidate.startsWith('//')) return fallback
-  if (/[\\\u0000-\u001f\u007f]/.test(candidate)) return fallback
+  if (candidate.includes('\\') || hasControlCharacter(candidate)) return fallback
   try {
     const parsed = new URL(candidate, 'https://app.invalid')
     if (parsed.origin !== 'https://app.invalid') return fallback
@@ -15,4 +15,12 @@ export function safeRedirectPath(candidate: string | null | undefined, fallback 
   } catch {
     return fallback
   }
+}
+
+function hasControlCharacter(value: string): boolean {
+  for (let i = 0; i < value.length; i += 1) {
+    const code = value.charCodeAt(i)
+    if (code <= 0x1f || code === 0x7f) return true
+  }
+  return false
 }

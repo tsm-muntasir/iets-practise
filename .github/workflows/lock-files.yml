@@ -27,6 +27,12 @@ jobs:
           pip install uv
           uv pip compile requirements.txt --universal --python-version 3.11 --generate-hashes -o requirements.lock
           uv pip compile requirements-dev.txt --universal --python-version 3.11 --generate-hashes -o requirements-dev.lock
+      - name: Show available versions and peer ranges (diagnostic)
+        working-directory: frontend
+        run: |
+          for pkg in react-router-dom vite vitest @vitejs/plugin-react jsdom @testing-library/react eslint typescript-eslint; do
+            echo "== $pkg"; npm view "$pkg" version dist-tags.latest peerDependencies.vite peerDependencies.react --json 2>/dev/null | tr -d '\n'; echo
+          done
       - name: package-lock.json
         working-directory: frontend
         run: npm install --package-lock-only --ignore-scripts
