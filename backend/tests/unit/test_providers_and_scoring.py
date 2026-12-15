@@ -3,6 +3,7 @@ import json
 import logging
 
 import pytest
+
 from app.core.logging import JsonFormatter, request_id_var
 from app.core.provider_errors import (
     ProviderAuthError,

@@ -5,10 +5,12 @@ from app.core.session_logic import RefreshOutcome, RefreshTokenState, evaluate_r
 NOW = datetime(2026, 12, 15, 12, 0, tzinfo=UTC)
 
 
-def state(**kw):
-    base = dict(revoked_at=None, revoked_reason=None, expires_at=NOW + timedelta(days=1))
-    base.update(kw)
-    return RefreshTokenState(**base)
+def state(
+    revoked_at: datetime | None = None,
+    revoked_reason: str | None = None,
+    expires_at: datetime = NOW + timedelta(days=1),
+) -> RefreshTokenState:
+    return RefreshTokenState(revoked_at, revoked_reason, expires_at)
 
 
 def test_unknown_token_is_invalid():
