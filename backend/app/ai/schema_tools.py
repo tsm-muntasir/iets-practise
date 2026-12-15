@@ -38,7 +38,8 @@ _STRIPPED = frozenset(
 
 def strictify_schema(schema: dict[str, Any]) -> dict[str, Any]:
     """Return a new schema. The input is never modified."""
-    return _walk(copy.deepcopy(schema))
+    result: dict[str, Any] = _walk(copy.deepcopy(schema))
+    return result
 
 
 def _walk(node: Any) -> Any:
