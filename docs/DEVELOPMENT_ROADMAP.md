@@ -1,12 +1,13 @@
 # SpeakMaster AI: Development Roadmap
 
-Status: Proposed v0.1. Each phase ends with a review gate. The next phase does not start until the exit criteria pass and you approve.
+Status: v0.2 (owner decisions incorporated). Each phase ends with a review gate. The next phase does not start until the exit criteria pass and you approve.
 
 Working rules
 - A task is done only when its tests pass and the behaviour was exercised end to end, not when the page renders.
 - Migrations, `.env.example`, `docs/API.md`, and `docs/DEVELOPMENT_PROGRESS.md` are updated in the same change as the code.
 - Previous phases' tests run in CI on every change, which is how regressions are caught.
-- Integrations that need credentials are implemented against the real API, documented, and reported as "not configured" until keys exist. I will tell you plainly which parts were verified live and which were verified only against recorded or mocked responses in tests.
+- Integrations that need credentials are implemented against the real API, documented, and reported as "not configured" until keys exist. Progress reports state plainly which parts were verified live, which only against recorded or mocked responses, and which were written but not run.
+- The build sandbox has no external network, no Docker runtime, no PostgreSQL and no Redis, and Python and Node dependencies cannot be installed (see DEVELOPMENT_PROGRESS.md). Code is therefore written here and **executed in CI and on your machine**. The test pipeline in step 1e is what turns "written" into "verified". Until it has run green, features are reported as "written, not yet run".
 
 ## Phase 1: Foundation
 
@@ -14,14 +15,15 @@ Split into steps so each can be reviewed.
 
 | Step | Scope | Status |
 |---|---|---|
-| 1a | PRD, architecture, database design, roadmap, repository skeleton | Done in this delivery, awaiting approval |
-| 1b | Backend scaffold: FastAPI app factory, settings, structured logging, request IDs, error format, health endpoints, async DB session, Alembic with `0001_identity` and `0002_plans`, seeds | Planned |
-| 1c | Auth backend: register, verify email, login, refresh rotation with reuse detection, logout, forgot/reset password, `GET /auth/me`, Google OAuth (code + PKCE), `GET/PATCH /users/me` and preferences, onboarding endpoint, RBAC dependency, rate limiting, audit log, email sender interface with a console/dev backend and an SMTP backend | Planned |
-| 1d | Frontend scaffold: Vite, Bootstrap 5 tokens, router, API client with refresh, AuthContext, toast, shared components, login/register/verify/reset pages (functional, not styled to final) | Planned |
-| 1e | Docker: backend and frontend Dockerfiles, Compose (postgres, redis, minio, api, worker, nginx), `.env.example`, Makefile, GitHub Actions for lint + test + migration check | Planned |
+| 1a | PRD, architecture, database design, roadmap, repository skeleton | Done |
+| 1a-2 | Owner decisions incorporated; PROVIDERS, QUOTAS, PAYMENTS, CALIBRATION documents | Done |
+| 1b | Backend scaffold: FastAPI app factory, settings with provider configuration, structured logging, request IDs, error format, health endpoints, async DB session, models and Alembic migrations `0001_identity` and `0002_plans` with seeds, provider interfaces with typed status (no vendor calls yet) | Written, not run |
+| 1c | Auth backend: register, verify email, login, refresh rotation with reuse detection, logout, forgot/reset password, `GET /auth/me`, session list and revoke, Google OAuth (code + PKCE), `GET/PATCH /users/me`, preferences, onboarding, RBAC dependency, rate limiting, audit log, email sender interface (console and SMTP), admin user list as the RBAC proof route | Written, not run |
+| 1d | Frontend scaffold: Vite, strict TypeScript, Bootstrap 5 tokens, router, API client with refresh, AuthContext, toast, shared components, login/register/verify/reset/Google callback pages | Written, not run |
+| 1e | Docker (backend, frontend, Compose with dev/staging/prod overrides), Nginx, `.env.example`, Makefile, GitHub Actions (lint, type-check, tests against Postgres and Redis service containers, migration check) | Written, not run |
 
 Exit criteria
-- `docker compose up` starts all services and `/health/ready` reports DB and Redis healthy.
+- `docker compose up` starts all services and `/health/ready` reports DB and Redis healthy. **Verified only when run in CI or on your machine.**
 - A user can register, verify email (dev email backend prints the link to logs), log in, refresh, log out, and reset a password, through the real UI and API.
 - Backend tests pass against real Postgres: password hashing, token rotation and reuse revocation, verification/reset single-use, RBAC denial for non-admins, rate-limit behaviour, user isolation for profile data, migration up/down/check.
 - Frontend tests pass: form validation, auth flow, expired-session handling.
@@ -54,16 +56,22 @@ Not in Phase 1: onboarding UI polish and the dashboard (Phase 2), payments behav
 - Exam state machine with server-authoritative timers; per-turn upload, validation, storage; STT integration with word timestamps; question sequencing and follow-ups; anti-repetition.
 - Frontend: exam room, recorder, countdown synced to server time, notes pad, auto-finalise, microphone permission and unsupported-browser states, reconnect.
 - Evaluation pipeline: fluency signals, pronunciation assessment (if configured), LLM rubric evaluation, quote verification, report persistence, report page.
-- Calibration set: collect reference transcripts, have them scored by a qualified human, measure LLM agreement, and publish the result in `docs/TESTING.md`. This needs you to supply or arrange human raters.
+- Calibration: build the calibration tables and tooling (import, blind rating form data, run, metrics), then follow CALIBRATION.md once samples and a qualified rater are available. Results are published in `docs/calibration/`. Until the acceptance criteria are met, scores stay labelled "AI-generated practice estimate — not an official IELTS score."
 - Exit: full three-part test completes in a browser with a real microphone against real providers (needs keys); tests for timer expiry, late uploads, skipped phases, foreign-test access, provider failure refund.
 
 ## Phase 5: AI speaking tutor
 
-- Streaming WebSocket pipeline (STT, LLM, TTS) with ticket auth, barge-in, turn-taking settings, reconnect.
+- **Turn-based** tutor first (record, transcribe, reply, speak), per the owner decision to start with standard recording and transcription workflows.
 - Modes (nine), topics, level adaptation, session memory with summarisation of long histories, instant and natural feedback modes, end-of-session correction report.
 - Text fallback.
+- Exit: end-to-end tutor session works against real providers; tests for quota stops, provider errors, and invalid audio.
+
+## Phase 5b: Real-time voice module (separate, after the exam is stable)
+
+- Starts only after the IELTS exam workflow has passed its Phase 4 exit review.
+- Streaming WebSocket pipeline (STT, LLM, TTS) with ticket auth, barge-in, turn-taking settings, reconnect, interval-based quota charging.
 - Measure and record latency per stage.
-- Exit: end-to-end voice session works; latency numbers recorded; tests for quota stops, disconnects, provider errors mid-stream.
+- Exit: end-to-end streaming session works; latency numbers recorded; tests for quota stops, disconnects, provider errors mid-stream.
 
 ## Phase 6: Learning modules
 
@@ -83,7 +91,8 @@ Not in Phase 1: onboarding UI polish and the dashboard (Phase 2), payments behav
 
 ## Phase 8: Monetization
 
-- Cost model task first: measure per-session AI cost from `ai_usage_logs`, then finalise quotas and prices.
+- Cost model task first: measure per-minute and per-mock-test AI cost from `ai_usage_logs`, then review quotas and prices (QUOTAS.md section 7).
+- Quota and entitlement service (`usage_counters`, atomic reservation, refunds, `GET /usage/allowances`). The reservation code is written earlier, in Phase 3, because the AI gateway needs it.
 - Stripe: checkout, billing portal, webhooks (signature, idempotency), renewal, cancellation, failed payment and grace, invoices.
 - Bangladesh gateway: select after checking recurring-billing support; implement behind `PaymentProvider`.
 - Entitlement enforcement on every metered endpoint (server side), upgrade prompts in UI, 402 handling.
@@ -113,14 +122,26 @@ Not in Phase 1: onboarding UI polish and the dashboard (Phase 2), payments behav
 - Institutional plan tables and teacher dashboard. After Phase 9.
 - Mobile apps. Not planned.
 
-## Decisions I need from you at this gate
+## Decisions recorded (owner, 2026-12-15)
 
-1. **Frontend language:** JavaScript (JSX, as in your suggested layout) or TypeScript? My default is JSX. TypeScript costs a little speed up front and catches more errors in a codebase this size.
-2. **Initial providers:** OpenAI (LLM and TTS), Deepgram (STT), Azure Speech (pronunciation assessment). Are you able to provide keys for these, and is there a different vendor you prefer or have credits with? Without a pronunciation provider the pronunciation criterion shows "not assessed".
-3. **Pronunciation locales:** my reading of Microsoft's documentation is that full phoneme and prosody assessment is documented for en-US, and en-GB support is less complete (one user report says en-GB phoneme output was empty while in preview). I could not load the official locale table from this sandbox (HTTP 403), so I will verify against a live key in Phase 6. If en-GB phoneme feedback is unavailable, do you want to ship with en-US phoneme feedback and en-GB word-level feedback (my default), or find another vendor?
-4. **Bangladesh payments:** which gateway do you want, if any, at launch? Many local gateways do not support recurring billing. If that holds, my default is prepaid 30 and 90 day passes for local payments and Stripe subscriptions for international users.
-5. **Hosting target:** a single VM with Docker Compose (my default for launch) or a managed container platform? This affects Phase 10 only.
-6. **Human calibration:** can you arrange for a qualified IELTS examiner or teacher to score 20-30 sample transcripts so the AI estimates can be checked? Without this, scores stay labelled "rough estimate".
-7. **Legal copy:** privacy policy and terms will be drafted by me as templates. Do you have a lawyer who will review them before launch?
-8. **Plan quotas:** are the placeholder limits in PRD section 5 acceptable as a starting point, to be tuned in Phase 8 with measured cost data?
-9. **Email:** which sender domain and provider will be used for verification and reset emails? Phase 1 uses a console email backend in development.
+1. Frontend: TypeScript (strict), React, Vite, Bootstrap 5, separate CSS, no Tailwind.
+2. Providers: OpenAI (LLM, TTS), Deepgram (STT), Azure AI Speech (pronunciation). Credentials via server environment variables, which the owner will set. Standard recording and transcription first, real-time voice later as its own module.
+3. en-GB fallback: word-level en-GB feedback, en-US phoneme feedback clearly labelled, user-selected accent, no penalty for valid variants.
+4. Payments: Stripe (monthly and yearly, auto-renew) for international users. Bangladesh: manual verified prepaid 30 and 90 day passes first, local gateway after eligibility and API verification. Providers modular. No simulated payments.
+5. Quotas: Free 10 min per day and 1 mock per month, Pro 45 and 8, Premium 120 and 20. Configurable, enforced in the backend, provisional.
+6. Calibration: human calibration with anonymised, consented samples, separate human-score storage, tune/validate split.
+7. Legal: draft policies (lawyer review required before commercial launch). Hosting: single Ubuntu VM, Docker Compose, no Kubernetes.
+
+## Still open (none block Phase 1)
+
+| # | Item | Needed by |
+|---|---|---|
+| 1 | Yearly price points (suggested: about 10x monthly) and BDT prices for prepaid passes | Phase 8 |
+| 2 | Which Bangladesh gateway, once merchant eligibility is known | Phase 8 |
+| 3 | Add Azure TTS for accent-verified reference audio, alongside OpenAI TTS for the tutor voice? (PROVIDERS.md section 6) | Phase 6 |
+| 4 | Minimum age 16: confirm or change after legal advice | Phase 2 |
+| 5 | Email provider and sender domain (Phase 1 ships console and SMTP backends) | Phase 1 deploy |
+| 6 | Cloud VM provider and domain name | Phase 10 |
+| 7 | Who will rate calibration samples, and whether a second rater is available | Phase 4 |
+| 8 | Whether any dispute or refund policy applies to access (PAYMENTS.md section 3) | Phase 8 |
+| 9 | Tax and invoice requirements per country (accountant) | Phase 8 |
