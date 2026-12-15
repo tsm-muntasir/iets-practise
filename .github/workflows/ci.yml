@@ -56,10 +56,7 @@ jobs:
           alembic check
           alembic downgrade base
           alembic upgrade head
-      - name: Type check (not blocking yet)
-        # Strict mypy has not been run against this code base yet. It is informational until the
-        # first clean run, then it becomes a required check (tracked in DEVELOPMENT_PROGRESS.md).
-        continue-on-error: true
+      - name: Type check
         run: mypy app
       - uses: actions/upload-artifact@v4
         if: always()

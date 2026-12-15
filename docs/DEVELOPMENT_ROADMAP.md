@@ -17,10 +17,10 @@ Split into steps so each can be reviewed.
 |---|---|---|
 | 1a | PRD, architecture, database design, roadmap, repository skeleton | Done |
 | 1a-2 | Owner decisions incorporated; PROVIDERS, QUOTAS, PAYMENTS, CALIBRATION documents | Done |
-| 1b | Backend scaffold: FastAPI app factory, settings with provider configuration, structured logging, request IDs, error format, health endpoints, async DB session, models and Alembic migrations `0001_identity` and `0002_plans` with seeds, provider interfaces with typed status (no vendor calls yet) | Written, not run |
-| 1c | Auth backend: register, verify email, login, refresh rotation with reuse detection, logout, forgot/reset password, `GET /auth/me`, session list and revoke, Google OAuth (code + PKCE), `GET/PATCH /users/me`, preferences, onboarding, RBAC dependency, rate limiting, audit log, email sender interface (console and SMTP), admin user list as the RBAC proof route | Written, not run |
-| 1d | Frontend scaffold: Vite, strict TypeScript, Bootstrap 5 tokens, router, API client with refresh, AuthContext, toast, shared components, login/register/verify/reset/Google callback pages | Written, not run |
-| 1e | Docker (backend, frontend, Compose with dev/staging/prod overrides), Nginx, `.env.example`, Makefile, GitHub Actions (lint, type-check, tests against Postgres and Redis service containers, migration check) | Written, not run |
+| 1b | Backend scaffold: FastAPI app factory, settings with provider configuration, structured logging, request IDs, error format, health endpoints, async DB session, models and Alembic migrations `0001_identity` and `0002_plans` with seeds, provider interfaces with typed status (no vendor calls yet) | Done, CI green |
+| 1c | Auth backend: register, verify email, login, refresh rotation with reuse detection, logout, forgot/reset password, `GET /auth/me`, session list and revoke, Google OAuth (code + PKCE), `GET/PATCH /users/me`, preferences, onboarding, RBAC dependency, rate limiting, audit log, email sender interface (console and SMTP), admin user list as the RBAC proof route | Done, CI green |
+| 1d | Frontend scaffold: Vite, strict TypeScript, Bootstrap 5 tokens, router, API client with refresh, AuthContext, toast, shared components, login/register/verify/reset/Google callback pages | Done, CI green |
+| 1e | Docker (backend, frontend, Compose with dev/staging/prod overrides), Nginx, `.env.example`, Makefile, GitHub Actions (lint, type-check, tests against Postgres and Redis service containers, migration check) | Done, CI green |
 
 Exit criteria
 - `docker compose up` starts all services and `/health/ready` reports DB and Redis healthy. **Verified only when run in CI or on your machine.**

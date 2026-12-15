@@ -31,3 +31,6 @@ coverage/
 /backups/
 *.pem
 *.key
+
+# Calibration data: audio, ratings and consent are never committed
+/calibration/

@@ -51,7 +51,7 @@ class UserService:
             roles=await self.users.role_names(user.id),
             profile=ProfileOut.model_validate(profile),
             preferences=PreferencesOut.model_validate(prefs),
-            goals=sorted(g.goal_type for g in goals),  # type: ignore[misc]
+            goals=sorted(g.goal_type for g in goals),
             onboarding_completed=profile.onboarding_completed_at is not None,
             created_at=user.created_at,
         )

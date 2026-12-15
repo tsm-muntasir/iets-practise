@@ -34,3 +34,8 @@ python_version = "3.11"
 strict = true
 plugins = ["pydantic.mypy"]
 exclude = ["migrations/"]
+
+[[tool.mypy.overrides]]
+# Celery ships no type information.
+module = ["celery", "celery.*"]
+ignore_missing_imports = true

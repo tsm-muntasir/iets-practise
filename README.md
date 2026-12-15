@@ -6,12 +6,12 @@ All AI band scores are **AI-generated practice estimates, not official IELTS sco
 
 ## Status
 
-Phase 1 (foundation) is written. Registration, login, Google sign-in, email verification, password reset, session management, profiles, onboarding data, roles and permissions exist in code. **The infrastructure and framework layers have not been run yet** because the build environment had no network or Docker. The first CI run is the first real execution. See [docs/DEVELOPMENT_PROGRESS.md](docs/DEVELOPMENT_PROGRESS.md) for exactly what is verified and what is not.
+Phase 1 (foundation) is complete and CI is green: 150 backend tests on real PostgreSQL, 66 frontend tests, type-checks, lint, builds, migration round-trip, container builds, `nginx -t`, secret scan and dependency audit. Not verified yet: Google sign-in against the real service, real email, a real deployment, and AI providers (none is integrated). See [docs/DEVELOPMENT_PROGRESS.md](docs/DEVELOPMENT_PROGRESS.md).
 
 ## Quick start (development)
 
 ```bash
-cp .env.example .env        # edit: set POSTGRES_PASSWORD, REDIS_PASSWORD, SECRET_KEY, MINIO_ROOT_PASSWORD
+cp .env.example .env        # edit: set the passwords and SECRET_KEY (see comments in the file)
 make dev                    # frontend http://localhost:5173, API http://localhost:8000/api/docs
 make create-admin EMAIL=you@example.com
 ```
@@ -32,6 +32,8 @@ AI providers are optional. With no keys configured, each capability reports `not
 | [API](docs/API.md) | Endpoints that exist today |
 | [Deployment](docs/DEPLOYMENT.md) | Single-VM Docker Compose deployment, backups |
 | [Testing](docs/TESTING.md) | What is tested and the observed results |
+| [Data controls](docs/DATA_CONTROLS.md) | Account deletion, data export and retention design (Phase 2) |
+| [Calibration dataset](docs/calibration/DATASET_FORMAT.md) | File formats and rating workflow for human calibration |
 | [Roadmap](docs/DEVELOPMENT_ROADMAP.md) | Phases, exit criteria, open decisions |
 | [Progress](docs/DEVELOPMENT_PROGRESS.md) | Completed, pending, test results, blockers |
 

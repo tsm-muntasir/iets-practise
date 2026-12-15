@@ -6,8 +6,10 @@ no unscoped getter that a route could call with a client-supplied ID.
 
 import uuid
 from datetime import datetime
+from typing import cast
 
 from sqlalchemy import func, select, update
+from sqlalchemy.engine import CursorResult
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.identity import (
@@ -131,7 +133,8 @@ class AuthRepository:
             .where(AuthSession.family_id == family_id, AuthSession.revoked_at.is_(None))
             .values(revoked_at=now, revoked_reason=reason)
         )
-        return (await self.db.execute(stmt)).rowcount or 0
+        result = cast("CursorResult[tuple[()]]", await self.db.execute(stmt))
+        return result.rowcount or 0
 
     async def revoke_all_for_user(self, user_id: uuid.UUID, now: datetime, reason: str) -> int:
         stmt = (
@@ -139,7 +142,8 @@ class AuthRepository:
             .where(AuthSession.user_id == user_id, AuthSession.revoked_at.is_(None))
             .values(revoked_at=now, revoked_reason=reason)
         )
-        return (await self.db.execute(stmt)).rowcount or 0
+        result = cast("CursorResult[tuple[()]]", await self.db.execute(stmt))
+        return result.rowcount or 0
 
     async def consume_token(self, token_hash: str, purpose: str, now: datetime) -> uuid.UUID | None:
         """Atomically mark a token used. Returns the user_id, or None if unknown, used or expired.

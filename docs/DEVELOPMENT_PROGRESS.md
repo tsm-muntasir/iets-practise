@@ -2,77 +2,52 @@
 
 Last updated: 2026-12-15
 
-## Where things stand
+## Phase 1 status: complete, awaiting your review
 
-| Phase | Status |
-|---|---|
-| 1a Planning documents, owner decisions, skeleton | Done |
-| 1b Backend scaffold, models, migrations | **Written, not run** |
-| 1c Authentication, profile, onboarding data, RBAC | **Written, not run** (pure logic: run and passing) |
-| 1d Frontend scaffold and auth pages | **Written, not built** (pure logic: run and passing) |
-| 1e Docker, Compose, Nginx, CI | **Written, not run** |
-| Phases 2-10 | Not started |
+CI is green on pull request #1 (https://github.com/tsm-muntasir/iets-practise/pull/1). Phase 2 has not been started.
 
-**Phase 1 is not finished.** Its exit criteria require a running stack and green integration tests, and neither has happened. The build environment cannot do either (see Blockers). The first CI run is the real test. I expect it to find defects in code I could only read, not execute.
+| Step | Status | Evidence |
+|---|---|---|
+| 1a Planning documents, owner decisions | Done | `docs/` |
+| 1b Backend scaffold, models, migrations | Done | 150 backend tests pass on real PostgreSQL. Migrations round-trip and match models |
+| 1c Authentication, profile, onboarding data, RBAC | Done | Integration tests (auth flow, onboarding, RBAC, Google flow with mocked Google, schema) |
+| 1d Frontend scaffold and auth pages | Done | 66 frontend tests, strict type-check, lint and build clean |
+| 1e Docker, Compose, Nginx, CI | Done | Images build, Compose valid, `nginx -t` passes, CI green |
 
-## What was built in Phase 1
+## What exists
 
-Backend (`backend/`)
-- FastAPI app factory, typed settings (staging and production refuse unsafe configuration), JSON logging with request IDs and secret redaction, consistent error format, security headers, health endpoints.
-- Authentication: registration (identical response whether or not the email exists), email verification, login, rotating refresh tokens with reuse detection, logout and logout-all, session list and revoke, forgot and reset password, Google sign-in (authorization code with PKCE, with pre-hijack protection when linking), Argon2id hashing, 16+ age and terms consent stored with timestamps.
-- Profile, preferences (accent en-GB or en-US), onboarding endpoint with validation of every data point, learning goals.
-- RBAC: roles, permissions, database-checked guards, an admin user list and a provider-status endpoint as the first guarded routes, and a CLI to create the first administrator (no default credentials).
-- 20 tables in two reversible migrations (`0001_identity`, `0002_plans`), seeded with roles, permissions and the Free, Pro and Premium limits you approved (10/45/120 speaking minutes per day, 1/8/20 mock tests per month), stored in the database so admins can change them.
-- Provider layer: interfaces for LLM, speech-to-text, text-to-speech and pronunciation assessment, configuration status with no guessed model names, timeouts, retry with backoff and a circuit breaker. No vendor is called yet.
-- Quota arithmetic (UTC periods, allowance warnings), entitlement validation and resolution, score label constant and band arithmetic.
-- Celery app with a health-check task (real tasks arrive in later phases).
+Backend: FastAPI app factory, validated settings (staging and production refuse unsafe configuration), JSON logging with request IDs, consistent errors, security headers, health endpoints (`/health/live`, `/health/ready`). Registration (neutral response whether or not the email exists), email verification, login, rotating refresh tokens with reuse detection, logout, session list and revoke, password reset, Google sign-in (code flow with PKCE), Argon2id, age (16 or older) and terms confirmation stored with timestamps, profile, preferences (accent), onboarding endpoint, roles and permissions with database-checked guards, a CLI for the first admin. 20 tables in two reversible migrations, seeded with the approved Free, Pro and Premium limits. Provider interfaces (LLM, STT, TTS, pronunciation), provider status, retry and circuit breaker, an email service interface with console and SMTP backends, a payment provider interface (contract only), quota arithmetic and entitlement resolution.
 
-Frontend (`frontend/`)
-- React, strict TypeScript, Vite, Bootstrap 5 with design tokens in separate CSS files, no Tailwind.
-- Login, registration (with both consents), email verification, forgot and reset password, Google callback, route guards, a minimal signed-in shell that shows real account data, toast notifications, accessible form fields with focus management.
-- In-memory access token with single-flight refresh, expired-session handling, safe redirects, normalised API errors.
+Frontend: React, strict TypeScript, Vite, Bootstrap 5 with separate CSS files. Login, registration, email verification, forgot and reset password, Google callback, route guards, an in-memory access token with single-flight refresh, and a minimal signed-in page showing real account data.
 
-Infrastructure
-- Backend and frontend Dockerfiles, Compose base plus development and staging/production overlays, Nginx templates (TLS, CSP and other security headers, rate limiting on auth, SPA fallback), backup and restore scripts, Makefile, `.env.example`, GitHub Actions CI (lint, tests against PostgreSQL, migration round-trip and drift check, builds, `nginx -t`, secret scan, dependency audit).
+Infrastructure: Dockerfiles, Compose for development and for staging and production, Nginx (TLS, CSP, rate limiting), backup and restore scripts, Makefile, hash-pinned Python lock files and `package-lock.json`, `.env.example` covering every setting, CI.
 
-Documents added or updated: PRD, ARCHITECTURE, DATABASE, ROADMAP, PROVIDERS, QUOTAS, PAYMENTS, CALIBRATION, API, DEPLOYMENT, TESTING, README.
+## Not built, by decision
 
-## Test results
+Anything for Phase 2 or later: public pages, onboarding screens, dashboard, Settings (account deletion and data export are designed in [DATA_CONTROLS.md](DATA_CONTROLS.md)), legal documents (Terms and Privacy pages say "not published"), payments and subscriptions behaviour, AI features and scoring, calibration tables (format defined in [calibration/DATASET_FORMAT.md](calibration/DATASET_FORMAT.md)).
 
-| Suite | Result |
-|---|---|
-| Backend unit tests (70) | **70 passed** (Python 3.11) |
-| Frontend pure-logic tests (40) | **40 passed**, strict TypeScript type-check clean (Node 24) |
-| Lint | `ruff check` and `ruff format --check`: clean |
-| Mutation spot-checks | Weakening the password minimum, or breaking single-flight refresh, makes tests fail as intended. Removing one redirect guard did not, because a second check covers it (equivalent mutant) |
-| Backend integration tests (65 functions) | **Not run** |
-| Frontend component and flow tests (25 cases) | **Not run** |
-| Migrations, Docker builds, Compose, Nginx | **Not run.** Static checks only: models vs migrations (tables, columns, indexes, constraint names) match by script, YAML valid with no duplicate keys, shell scripts pass `bash -n`, the Nginx selector script behaves correctly in a scratch directory |
-| Secret scan of the tree | No credentials found (`.env` files are git-ignored, only `.env.example` files are tracked) |
+## Verified vs not verified
 
-Details: [TESTING.md](TESTING.md).
+Verified by CI: everything in [TESTING.md](TESTING.md). Not verified: Google sign-in against the real service, real email delivery, a browser walk-through, `make deploy` on a real server, backup and restore scripts, any AI provider, Azure en-GB phoneme support, current model names and prices.
 
-## Defects found and fixed along the way
+## Risks and notes
 
-Found by review or by running what could be run: Python 3.12-only syntax in a 3.11 project (twice), a backslash inside an f-string expression, a duplicate `web` key in Compose that would have silently dropped the build config, a "session ended" message that would have shown to first-time visitors, a JWKS client rebuilt on every Google sign-in, `signOut` that could throw on a failed network call, inline comments in `.env.example` that different parsers read differently, and several test-helper mistakes. None of this proves the rest is free of defects.
+1. **Provisional policies awaiting legal review:** minimum age 16, the 14-day deletion grace period, retention periods, consent wording. The Terms and Privacy pages are unpublished placeholders.
+2. **GitHub Actions are pinned to major versions**, not commit SHAs. Pin them in Phase 10.
+3. **Lock files** are regenerated by the "Update lock files" workflow. A commit it pushes does not trigger CI by itself, so push a commit of your own afterwards.
+4. **Node 22.12 or newer** is required by the current frontend tooling.
+5. Coverage is 77 percent, and Google OAuth error paths and the CLI are the main untested areas.
+6. The password policy blocks only a small built-in list of common passwords. A breached-password check is a Phase 10 hardening item.
 
-## Blockers and risks
+## Open decisions (none blocks Phase 1)
 
-1. **No execution environment for the framework layer.** The sandbox has no network, no Docker, no PostgreSQL or Redis, and cannot install FastAPI, SQLAlchemy, React or Vite. Everything that needs them is unrun. *Action:* push the repository to GitHub and let CI run it, then fix what fails. I can do that next if you give me a repository to push to.
-2. **No lock files.** `requirements.txt` and `package.json` use version ranges. CI uploads the generated `package-lock.json`, and a pinned `requirements.lock` should be committed after the first green run so builds are reproducible.
-3. **Provider facts unverified.** Model IDs, prices, rate limits, and Azure's en-GB phoneme support are unconfirmed. `.env.example` leaves models empty on purpose.
-4. **Legal text does not exist yet.** The register page links to Terms and Privacy placeholders that say "not published". Drafting is scheduled for Phase 2, and a lawyer must review before launch. Minimum age 16 is my default pending that review.
-5. **mypy** is informational in CI until it has had a first clean run.
-6. **Actions are pinned by major tag, not commit SHA.** Hardening item for Phase 10.
-7. **Account deletion and data export** endpoints are not built (privacy requirement). Scheduled with settings in Phase 2.
-
-## Pending for Phase 1 to close
-
-- Push, run CI, fix failures until backend, frontend, container and migration jobs are green.
-- Commit `package-lock.json` and a pinned Python lock file.
-- Manual check in a browser: register, verify via the logged link, log in, refresh the page (session restores), log out, reset password, expire the session.
-- Rehearse `make deploy ENV=staging` on a real VM, then the backup and restore scripts.
-
-## Owner decisions still open
-
-Unchanged from the roadmap: yearly price points and BDT prepaid prices, which Bangladesh gateway, whether to add Azure TTS for accent-verified reference audio, final minimum age, email provider and sender domain, VM provider and domain name, who rates calibration samples, dispute and refund policy, tax and invoicing requirements.
+| Item | Needed by | Current handling |
+|---|---|---|
+| Yearly and BDT prices | Phase 8 | Prices live in the `plan_prices` table. None is hardcoded |
+| Bangladesh gateway | Phase 8 | `PaymentProvider` interface only. No integration until eligibility and terms are confirmed |
+| Azure TTS for accent-specific reference audio | Phase 6 | TTS interface is extensible. Evaluate later |
+| Email provider and sender domain | First deploy | `EmailSender` interface with console and SMTP backends. Provider and sender are configuration |
+| Hosting and domain | First deploy | Portable Docker Compose. No VM provider or domain assumed |
+| Qualified IELTS instructor for calibration | Phase 4 | Workflow and dataset format ready. Scores stay labelled as practice estimates |
+| Dispute and refund policy, tax and invoicing | Phase 8 | Not decided. Needs an accountant |
+| Legal review of all policies | Before public launch | Required |

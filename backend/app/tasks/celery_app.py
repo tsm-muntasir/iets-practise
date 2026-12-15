@@ -27,7 +27,7 @@ celery_app.conf.update(
 )
 
 
-@celery_app.task(name="system.ping")
+@celery_app.task(name="system.ping")  # type: ignore[untyped-decorator]
 def ping() -> str:
     """Used by the container health check to prove the worker is consuming tasks."""
     return "pong"
