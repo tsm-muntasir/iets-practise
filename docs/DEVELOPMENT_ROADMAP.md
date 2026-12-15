@@ -40,7 +40,7 @@ Not in Phase 1: onboarding UI polish and the dashboard (Phase 2), payments behav
 - Shared component library with loading, empty, error, confirm dialog.
 - Exit: keyboard and screen-reader pass on forms, responsive checks at three widths, component tests, and a legal-review note on privacy and terms copy (I will draft them, but they need review by a qualified person).
 
-## Phase 3: AI foundation
+## Phase 3: AI foundation (done, CI green, awaiting review)
 
 - Provider interfaces and OpenAI LLM implementation (plus a second implementation stub-tested against the interface, to prove portability).
 - Prompt registry with versions; structured output with Pydantic validation and repair retry.
@@ -48,7 +48,7 @@ Not in Phase 1: onboarding UI polish and the dashboard (Phase 2), payments behav
 - Provider status endpoint and admin-visible configuration state.
 - Dev fallback provider that is clearly labelled in responses and UI, and refused in production.
 - Exit: contract tests that every provider implementation passes; tests for invalid JSON, timeout, rate limit, quota exhaustion; one live smoke test if a key is provided.
-- Task: verify current model IDs and prices from vendor docs and record them in `docs/ARCHITECTURE.md`.
+- Task: verify current model IDs and prices from vendor docs. **Not done**: no model or price is hardcoded, and the owner supplies them. Verification happens with the admin provider test once a key exists (see PROVIDERS.md section 8).
 
 ## Phase 4: IELTS examination
 

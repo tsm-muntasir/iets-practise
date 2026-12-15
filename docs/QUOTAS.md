@@ -1,6 +1,6 @@
 # Subscription Plans and Usage Quotas
 
-Status: design v0.2. All limits are **provisional launch experiments**. They live in the database and are editable by administrators without code changes. Review real usage and cost data before finalising commercial pricing.
+Status: v0.3. The enforcement described here is implemented (Phase 3) and tested against PostgreSQL, including simultaneous requests. All limits are **provisional launch experiments**. They live in the database and are editable by administrators without code changes. Review real usage and cost data before finalising commercial pricing.
 
 ## 1. Initial limits
 
@@ -74,3 +74,14 @@ UTC day boundaries are used (not the learner's timezone) so that changing a time
 2. Compute cost per speaking minute, per mock test, and per active user per month for each plan.
 3. Compare against plan price and expected payment fees. Adjust limits, models, or prices.
 4. Record each change and the data behind it in `docs/DEVELOPMENT_PROGRESS.md`.
+
+
+## 8. Implementation status (Phase 3)
+
+Built: atomic reserve and idempotent refund (`app/repositories/quota.py`), resolution of plan, then override, then global cap (`app/services/plan_service.py`, cap key `entitlement_caps` in `system_settings`), UTC period keys, `GET /usage/allowances`, the Subscription page card, and the per-user monthly cost ceiling.
+
+Enforced today: `ai_text_requests` (every gateway call that passes a user and a charge). Defined and ready but not yet consumed by a feature: `speaking_seconds` (Phase 4 and 5 will charge server-measured audio seconds) and `mock_tests` (Phase 4 will charge at test start and refund on provider failure). `max_concurrent_sessions` is stored but not enforced until sessions exist.
+
+The cost ceiling only has an effect once prices are configured, because calls without a known price count as unknown, not zero. The admin pricing endpoint warns while the table is empty.
+
+Tested guarantees: 20 parallel requests against a limit of 5 let exactly 5 through and call the provider exactly 5 times. Charging the same source twice charges once. A refund happens once and never takes a counter below zero. Counters are per user. A plan change by an admin applies on the next request.

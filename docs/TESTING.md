@@ -31,26 +31,33 @@ Without `TEST_DATABASE_URL`, database tests are **skipped, not passed**, and the
 
 ## Observed results
 
-Source: GitHub Actions on pull request #2 (`phase-2-ui`), all jobs green.
+Source: GitHub Actions on pull request #4 (`phase-3-ai-foundation`), all jobs green.
 
 | Suite | Result |
 |---|---|
-| Backend (unit and integration, real PostgreSQL 16) | **175 passed**, line coverage 75 percent |
-| Migrations `0001` to `0003` | Upgrade, downgrade to base, upgrade again, `alembic check`: clean |
-| Backend lint, format and `mypy app` (60 files) | Clean |
-| Frontend (Vitest, 26 files) | **195 passed** |
+| Backend (unit, contract and integration, real PostgreSQL 16) | **291 passed**, line coverage 81 percent |
+| Migrations `0001` to `0004` | Upgrade, downgrade to base, upgrade again, `alembic check`: clean |
+| Backend lint, format and `mypy app` (78 files) | Clean |
+| Frontend (Vitest, 28 files) | **205 passed** |
 | Frontend `tsc` strict, ESLint, production build | Clean |
-| Automated accessibility (axe-core, WCAG 2.1 A and AA rules that work in jsdom) | 11 screens, every onboarding step, a form showing validation errors, the confirm dialog: no violations. A planted unlabelled input is detected, so the check can fail |
-| Container images, Compose files, `nginx -t` | Pass |
-| Secret scan, `pip-audit`, `npm audit` | Clean |
+| Automated accessibility (axe-core) | 12 screens plus onboarding steps, an error state and the dialog: no violations |
+| Container images, Compose, `nginx -t`, secret scan, `pip-audit`, `npm audit` | Clean |
 
-**What the accessibility check does not cover.** jsdom has no layout engine, so axe cannot check colour contrast, focus visibility, zoom and reflow, touch target size, or how a screen reader actually announces the page. These need a real browser and assistive technology. The brand colours were chosen from the design tokens without a contrast audit, and that audit is still to do.
+**Phase 3 test coverage.**
+- *Pure unit tests* (run with only `pytest`): strict-schema conversion, JSON extraction that accepts a code fence but never repairs broken JSON, prompt rendering and the injection fence (a user cannot close the data block early), price table validation and exact cost arithmetic, provider error mapping that never exposes vendor text.
+- *Contract tests with a scripted provider*: structured output with one repair, both attempts' tokens counted, truncation not repaired, two bad replies rejected, retries only for transient errors, circuit breaker, fallback only for provider-health errors.
+- *OpenAI provider against mocked HTTP* (respx): request shape, key only in the header, tier selects the model, refusals, auth errors, a 429 for speed (retryable, honours `Retry-After`) versus a 429 for billing (never retried), 5xx, other 4xx, timeouts, malformed bodies. **These prove our code handles the documented shapes, not that OpenAI behaves that way today.**
+- *Gateway and quota against PostgreSQL*: usage rows for success and failure, cost computed from the price table and NULL when unknown, repair attempts counted, allowance taken per call and refunded on failure, exhausted allowance stops the call before the provider, **20 parallel requests against a limit of 5 let exactly 5 through**, no double charge for one source, refund once and never below zero, per-user counters, billing-period quotas for paid plans, cost ceiling.
+- *Endpoints*: allowances, admin provider test (never leaks vendor text), usage report, price table (validation, audit), admin-only access.
 
-**Not covered by CI:** Google sign-in against the real service, email delivery, a manual browser walk-through, `make deploy` on a server, the backup and restore scripts, and any AI provider.
+**What these tests do not show.** No call has been made to OpenAI, so model names, structured-output support for a chosen model, real error bodies and real latency are unverified. Colour contrast, screen-reader behaviour, and a manual walk-through are still outstanding (see Phase 2 notes).
 
-**Defects the real runs found and that were fixed**
-- Phase 1: a test helper missing an argument (33 tests), TypeScript and ESLint errors, `aiosmtplib` and `react-router` and dev-tooling vulnerabilities.
-- Phase 2: a `beforeEach` that returned the mock, which Vitest runs as a cleanup function (it made one test fail with an unrelated error, and a second test had the same latent fault). An `it.each` typing problem. A heading-order violation on the Features page found by axe (the page jumped from `h1` to `h3`). The change-password endpoint was first placed where the browser would not send the refresh cookie, so the server could not tell which session to keep. I caught that by reasoning before the first run, and moved it under `/auth`.
+**Defects found by CI in Phase 3, all fixed.**
+- `dev-fallback` was not refused as the *fallback* provider in production. My edit had silently not applied after the formatter reflowed the code. The test caught it.
+- A rejected quota reserve crashed with `MissingGreenlet`, because the error message read from an object the rollback had expired.
+- The usage report returned some numbers as strings, because SQL sums arrive as `Decimal`.
+- A malformed provider reply (`"message": null`) raised `AttributeError` instead of a clean provider error.
+- A test changed the seeded Free plan and did not restore it, which broke three unrelated tests. It now restores it in a `finally`.
 
 ## Not yet tested (later phases)
 

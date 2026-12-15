@@ -6,71 +6,63 @@ Last updated: 2026-12-15
 
 | Phase | Status |
 |---|---|
-| 1 Foundation | **Done and merged** (PR #1) |
-| 2 Public site, onboarding, dashboard, Settings, draft legal documents | **Done, CI green, awaiting your review** (PR #2) |
-| 3 AI foundation | Not started |
+| 1 Foundation | Done and merged |
+| 2 Public site, onboarding, dashboard, Settings, legal drafts | Done and merged |
+| 3 AI foundation | **Done, CI green, awaiting your review** (PR #4) |
+| 4 IELTS examination | Not started. Needs your approval of the evaluation prompts first |
 
-## Phase 2: what was built
+## Phase 3: what was built
 
-**Public site.** Landing, Features, IELTS preparation, Pricing, About, Contact, and the four legal documents. Every page carries the "AI-generated practice estimate, not an official IELTS score" disclaimer and an independence notice. Features that do not exist yet are labelled "Coming soon", and a test fails the build if any marketing text promises guaranteed results, unlimited AI use, accuracy figures, or calls the scores official. The Pricing page reads limits from the database through `GET /plans`, so it cannot disagree with what the service enforces. It shows "Price to be announced" and a "paid plans are not open yet" notice, because no prices exist and payments are not built.
+**A language-model layer that every future AI feature will go through.** Nothing you can see in the product changed except one card, because Phase 3 is plumbing. It does not score, evaluate or tutor anything, as agreed.
 
-**Onboarding.** A four-step wizard (about you, IELTS, goals, study time) that collects the nine required data points, validates each step, saves once, and doubles as the "edit your learning plan" screen. New learners are sent there first. Settings stays reachable.
-
-**App shell and dashboard.** Sidebar with the eleven navigation items from the spec (a slide-over menu on small screens), skip link, keyboard-friendly. The dashboard shows only real facts: level, target band, daily goal, exam countdown, goals, and next steps taken from those goals. Sections that depend on practice (estimated band, reports, weaknesses, weekly activity) are honest empty states, with no sample data. Modules not built yet open a page that says so and lists what is coming. Subscription shows your real plan and limits.
-
-**Settings.** Profile and preferences (accent, recording retention, reminders), change password (ends other sessions, emails a notice), confirmation email resend, a list of logged-in devices with log out, a personal data download, and account deletion with a 14-day grace period and an emailed cancel link. Deletion is carried out by an hourly scheduled job that also removes long-expired sessions and tokens.
-
-**Legal.** Terms of Service, Privacy Policy, Cookie Policy and Data Retention Policy are drafted to match what the product actually does, shown with a "Draft, not in force" notice, and keep every fact only the business or a lawyer can supply as a visible `[PLACEHOLDER]`. `docs/legal/README.md` lists them.
-
-**Backend additions.** `GET /plans`, `POST /contact`, `GET /users/me/plan`, `POST /auth/change-password`, `POST /users/me/delete-request`, `POST /auth/cancel-deletion`, `POST /users/me/export`, `has_password` on `/users/me`, a `beat` scheduler service, migration `0003`.
+- **Provider abstraction.** One interface, an OpenAI implementation, and a clearly labelled development provider that returns only a canned example each prompt supplies and refuses otherwise. It is blocked in staging and production, including as a fallback. Nothing is hardcoded: model names come from `OPENAI_MODEL_FAST` and `OPENAI_MODEL_QUALITY`.
+- **Resilience.** Per-call timeout, retries with backoff for transient errors only, a circuit breaker, and an optional fallback provider. A billing-limit 429 is told apart from a rate-limit 429 and is never retried.
+- **Structured output.** The model is asked for JSON, which is validated against a Pydantic model. If it fails, the exact problems are sent back once. If the second reply also fails, it is rejected. Unvalidated output is never returned.
+- **Prompt management.** Versioned prompts. Everything a person wrote or said is wrapped in labelled data blocks, and a user cannot close the block early. This reduces prompt injection and does not remove it.
+- **Usage and cost tracking.** Every call writes a row, including failures. Cost comes from a price table you set in the admin API. **There are no prices in the code, so cost shows as unknown until you enter them, never as zero.**
+- **Quotas.** The allowance is taken atomically in PostgreSQL before a call and given back if the learner got nothing. Tested with parallel requests. Limits come from the database, so changing them needs no code. There is a per-user monthly cost ceiling that switches on once prices exist.
+- **Admin tools.** Test the provider with a real call, see usage and failure rate, set prices. Each is permission-checked and audit-logged.
+- **Learner view.** The Subscription page shows what is left of each allowance and when it resets. `GET /usage/allowances`.
 
 ## Test results
 
 | Suite | Result |
 |---|---|
-| Backend | 175 passed, coverage 75 percent, mypy and ruff clean, migrations round-trip |
-| Frontend | 195 passed (26 files), strict type-check, lint and build clean |
-| Accessibility (axe-core, automated) | No violations across 11 screens, every onboarding step, an error state and the dialog |
+| Backend | 291 passed, 81 percent coverage, mypy and ruff clean, migrations `0001` to `0004` round-trip |
+| Frontend | 205 passed (28 files), strict type-check, lint, build and axe-core checks clean |
 | Containers, Nginx, secret scan, dependency audits | Clean |
 
-Details and gaps: [TESTING.md](TESTING.md).
+Details and the defects CI found: [TESTING.md](TESTING.md).
 
-## Not done, and why
+## What is not verified
 
-- **No manual browser walk-through, no colour-contrast audit, no screen-reader test.** The build environment has no browser, and automated checks cannot cover these. They are needed before launch. The Phase 2 exit criteria asked for keyboard and screen-reader checks. Keyboard behaviour (focus order, dialog focus trap, Escape, tab arrow keys) is covered by tests, but a real assistive-technology pass is not done.
-- **No responsive check at real widths.** The layout uses Bootstrap's grid and a slide-over menu, and its behaviour is tested, but I have not seen it render at phone, tablet and desktop widths.
-- **Account deletion and export do not yet touch recordings.** None exist. The checklist for Phase 4 is in [DATA_CONTROLS.md](DATA_CONTROLS.md).
-- **Google sign-in, real email and a real deployment** are still unverified outside tests.
-- **Legal text is a draft.** It cannot be published until a lawyer completes and reviews it.
+- **No call has been made to OpenAI.** The provider is written from OpenAI's documentation and tested against mocked responses. I could not read the docs pages directly, only search summaries. The first real check is `POST /admin/system/providers/llm/test` once you set a key and model names.
+- **Model names and prices.** I did not choose or verify any, by design. You supply them.
+- **Whether your chosen models support strict structured output.** Support depends on the model. If not, the admin test returns `provider_bad_request`.
+- Still outstanding from Phase 2: a manual browser walk-through, colour contrast, screen-reader testing.
 
-## Decisions that came up in this phase
+## Not built, by design
 
-| Decision | What I did | Needs your input |
-|---|---|---|
-| Export format | JSON returned directly, because there is little data. Becomes a background ZIP job with recordings | No |
-| Deletion grace period | 14 days, configurable (`DELETION_GRACE_DAYS`), flagged for legal review | Confirm after legal advice |
-| Contact form | Needs `SUPPORT_EMAIL`. Without it the form reports it is unavailable | Which inbox? |
-| Password for Google-only accounts | They have none. Deletion skips the password prompt, and Settings explains how to add one | No |
-| Colour contrast | Brand colours from the design tokens, not audited | Run an audit in a browser |
+- Evaluation, scoring and tutor prompts (need your approval). Only a connectivity prompt exists.
+- Deepgram, OpenAI text-to-speech and Azure pronunciation implementations. They belong to the phases that use them.
+- Enforcement of `speaking_seconds` and `mock_tests`. The counters and rules are ready, and the first features that consume audio and tests will charge them.
 
-## Open decisions (none blocks Phase 3)
+## Decisions for you
 
-| Item | Needed by | Current handling |
-|---|---|---|
-| Yearly and BDT prices | Phase 8 | In the `plan_prices` table. None hardcoded. Pricing page says "to be announced" |
-| Bangladesh gateway | Phase 8 | `PaymentProvider` interface only |
-| Azure TTS for accent-specific reference audio | Phase 6 | TTS interface is extensible |
-| Email provider and sender domain | First deploy | `EmailSender` interface, console and SMTP backends |
-| Support inbox address | First deploy | `SUPPORT_EMAIL` setting |
-| Company legal name, governing law, contact details | Before launch | `[PLACEHOLDER]`s in the legal drafts |
-| VM provider and domain | First deploy | Portable Docker Compose |
-| Qualified IELTS instructor for calibration | Phase 4 | Workflow and dataset format ready |
-| Dispute and refund policy, taxes, invoicing | Phase 8 | Not decided |
-| Legal review of all policies | Before launch | Required |
+| Decision | Why it matters |
+|---|---|
+| Supply `OPENAI_API_KEY`, `OPENAI_MODEL_FAST`, `OPENAI_MODEL_QUALITY` in the server environment, then run the admin provider test | Until then every AI feature reports "not available" |
+| Enter OpenAI prices (admin API) from their current price list | Without them cost is unknown and the cost ceiling cannot act |
+| Approve the evaluation approach before Phase 4 | The scoring prompts, the rubric wording, and how the transcript signals feed the criteria shape what learners are told. See ARCHITECTURE.md section 7 and CALIBRATION.md |
+| Which models: one cheap `fast` model for conversation turns and one stronger `quality` model for reports | Drives cost per mock test, which decides the plan limits |
+
+## Open decisions carried over (none blocks Phase 4)
+
+Yearly and BDT prices, Bangladesh gateway, Azure TTS for reference audio, email provider and sender, support inbox, company legal details and legal review, VM provider and domain, the IELTS instructor for calibration, refund and tax policy.
 
 ## Risks
 
-1. Provisional policies awaiting legal review: age 16, 14-day deletion, retention periods.
-2. GitHub Actions are pinned by major version, not commit hash.
-3. A commit pushed by the lock-file workflow does not trigger CI by itself. Push your own commit afterwards.
-4. Coverage is 75 percent. The Google OAuth error paths and the command-line admin tool are the main untested areas.
+1. GitHub Actions are pinned by major version, not commit hash.
+2. A commit pushed by the lock-file workflow does not trigger CI by itself.
+3. The OpenAI provider is the single least-verified component, and all later AI work depends on it.
+4. Prompt-injection defences reduce risk and do not remove it. Output is validated and never executed or rendered as HTML.

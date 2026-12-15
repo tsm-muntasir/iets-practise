@@ -107,7 +107,7 @@ Approved initial implementations **[Decision, owner]**
 
 Model IDs, voices and prices are configuration, not code, and the repository ships **no guessed model names or prices**. A provider is `configured` only when its key and required model settings exist, otherwise features report `not_configured`. Full details (environment variables, retries, circuit breaker, fallbacks, accent policy) are in [PROVIDERS.md](PROVIDERS.md). The interface layer is built first, with a contract test suite, so providers are replaceable.
 
-## 5. Metered AI gateway
+## 5. Metered AI gateway (implemented in Phase 3, see PROVIDERS.md section 8)
 
 All provider calls go through `services/ai_gateway.py`:
 
