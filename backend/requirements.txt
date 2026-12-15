@@ -1,0 +1,17 @@
+# Minimum versions only. Phase 1e CI generates and commits a fully pinned lock file
+# (requirements.lock) from a clean install, and Docker builds use the lock file.
+fastapi>=0.115,<1
+uvicorn[standard]>=0.30,<1
+sqlalchemy[asyncio]>=2.0.30,<2.1
+asyncpg>=0.29,<1
+alembic>=1.13,<2
+pydantic>=2.7,<3
+pydantic-settings>=2.3,<3
+email-validator>=2.1,<3
+argon2-cffi>=23.1,<26
+PyJWT[crypto]>=2.8,<3
+redis>=5.0,<7
+httpx>=0.27,<1
+python-multipart>=0.0.9
+aiosmtplib>=3.0,<5
+celery>=5.4,<6
