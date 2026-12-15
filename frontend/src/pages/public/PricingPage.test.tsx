@@ -26,7 +26,9 @@ const plans = (priced: boolean): PlansResponse => ({
 const renderPage = () => renderAt('/pricing', <Route path="/pricing" element={<PricingPage />} />)
 
 describe('PricingPage', () => {
-  beforeEach(() => fetchPlans.mockReset())
+  beforeEach(() => {
+    fetchPlans.mockReset()
+  })
 
   it('shows a loading state, then the plans with the enforced limits', async () => {
     fetchPlans.mockResolvedValue(plans(false))

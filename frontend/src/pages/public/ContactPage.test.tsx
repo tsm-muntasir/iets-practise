@@ -19,7 +19,9 @@ async function fill(user: ReturnType<typeof userEvent.setup>) {
 }
 
 describe('ContactPage', () => {
-  beforeEach(() => sendContact.mockReset())
+  beforeEach(() => {
+    sendContact.mockReset()
+  })
 
   it('validates before sending', async () => {
     const user = userEvent.setup()

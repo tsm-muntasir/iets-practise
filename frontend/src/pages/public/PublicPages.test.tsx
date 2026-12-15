@@ -29,7 +29,9 @@ describe('public pages', () => {
     for (const label of ['Features', 'IELTS preparation', 'Pricing', 'About', 'Contact']) {
       expect(nav).toHaveTextContent(label)
     }
-    expect(screen.getByRole('link', { name: 'Get started' })).toHaveAttribute('href', '/register')
+    const starts = screen.getAllByRole('link', { name: 'Get started' })
+    expect(starts.length).toBeGreaterThan(0)
+    for (const link of starts) expect(link).toHaveAttribute('href', '/register')
     expect(screen.getAllByText(/not an official IELTS score/).length).toBeGreaterThan(0)
     expect(screen.getByText(/not affiliated with/)).toBeInTheDocument()
   })
