@@ -83,6 +83,7 @@ class QuotaService:
         resolved = await self.plans.resolve(user_id, now)
         key, resets = period_for(feature, resolved, now)
         limit = _limit_for(feature, resolved.entitlements)
+        plan_code = resolved.plan.code  # read now: a rejected reserve rolls back and expires loaded objects
         outcome = await self.repo.reserve(
             user_id=user_id,
             feature=feature.value,
@@ -102,7 +103,7 @@ class QuotaService:
                     "used": outcome.used,
                     "remaining": allowance.remaining,
                     "resets_at": resets.isoformat(),
-                    "plan": resolved.plan.code,
+                    "plan": plan_code,
                 },
             )
         return allowance

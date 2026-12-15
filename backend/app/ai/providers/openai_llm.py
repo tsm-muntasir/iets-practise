@@ -108,7 +108,9 @@ class OpenAILLM:
             choice = body["choices"][0]
             message = choice["message"]
             usage = body.get("usage") or {}
-        except (ValueError, KeyError, IndexError, TypeError) as exc:
+            if not isinstance(message, dict) or not isinstance(usage, dict):
+                raise TypeError("unexpected shape")
+        except (ValueError, KeyError, IndexError, TypeError, AttributeError) as exc:
             raise ProviderUnavailable(
                 "OpenAI returned a reply in an unexpected format.", provider=self.name
             ) from exc

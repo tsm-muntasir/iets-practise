@@ -6,6 +6,7 @@ admin API is built in Phase 9.
 """
 
 from datetime import UTC, date, datetime, timedelta
+from decimal import Decimal
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, Query
@@ -147,7 +148,7 @@ async def ai_usage(db: Db, days: Annotated[int, Query(ge=1, le=365)] = 30) -> di
             .group_by(*columns)
             .order_by(*columns)
         )
-        return [{k: (str(v) if isinstance(v, date) else v) for k, v in r._mapping.items()} for r in rows]
+        return [{k: _plain(v) for k, v in r._mapping.items()} for r in rows]
 
     totals = (
         (
@@ -171,7 +172,7 @@ async def ai_usage(db: Db, days: Annotated[int, Query(ge=1, le=365)] = 30) -> di
     day = func.date(AiUsageLog.created_at).label("day")
     return {
         "days": days,
-        "totals": dict(totals),
+        "totals": {k: _plain(v) for k, v in totals.items()},
         "cost_note": "Cost sums calls with a known price. Calls without a price are unknown, not zero.",
         "by_provider": await grouped(AiUsageLog.provider, AiUsageLog.model),
         "by_feature": await grouped(AiUsageLog.feature),
@@ -179,6 +180,15 @@ async def ai_usage(db: Db, days: Annotated[int, Query(ge=1, le=365)] = 30) -> di
         "by_day": await grouped(day),
         "failure_rate": _rate(totals["calls"], totals["ok"]),
     }
+
+
+def _plain(value: Any) -> Any:
+    """JSON-friendly: SQL sums arrive as Decimal (which would serialise as a string) and days as dates."""
+    if isinstance(value, Decimal):
+        return int(value)
+    if isinstance(value, date):
+        return str(value)
+    return value
 
 
 def _rate(calls: int, ok: int) -> float | None:

@@ -43,7 +43,7 @@ async def test_allowances_show_the_approved_free_limits_and_when_they_reset(clie
         "seconds",
     )  # 10 minutes
     assert by_feature["mock_tests"]["limit"] == 1 and by_feature["mock_tests"]["unit"] == "count"
-    assert speaking["resets_at"].endswith("+00:00") and speaking["warning"] is None
+    assert speaking["resets_at"].endswith("Z") and speaking["warning"] is None  # UTC midnight
 
 
 async def test_allowances_reflect_use_and_warn_near_the_limit(client, emails, engine):
@@ -93,18 +93,15 @@ async def test_an_admin_changing_a_plan_limit_takes_effect_on_the_next_request_w
     client, emails, engine
 ):
     token = await signed_in(client, emails, "ada@example.com")
+    set_limit = "UPDATE subscription_plans SET entitlements = jsonb_set(entitlements, '{speaking_minutes_per_day}', CAST(:v AS jsonb)) WHERE code = 'free'"
     async with engine.begin() as conn:
-        await conn.execute(
-            text(
-                "UPDATE subscription_plans SET entitlements = jsonb_set(entitlements, '{speaking_minutes_per_day}', '25') WHERE code = 'free'"
-            )
-        )
-    speaking = next(
-        a
-        for a in (await client.get(f"{API}/usage/allowances", headers=bearer(token))).json()["allowances"]
-        if a["feature"] == "speaking_seconds"
-    )
-    assert speaking["limit"] == 25 * 60
+        await conn.execute(text(set_limit), {"v": "25"})
+    try:
+        items = (await client.get(f"{API}/usage/allowances", headers=bearer(token))).json()["allowances"]
+        assert next(a for a in items if a["feature"] == "speaking_seconds")["limit"] == 25 * 60
+    finally:  # seeded plans are shared by every test, so put the approved value back
+        async with engine.begin() as conn:
+            await conn.execute(text(set_limit), {"v": "10"})
 
 
 async def test_a_global_cap_beats_a_generous_plan(client, emails, engine):

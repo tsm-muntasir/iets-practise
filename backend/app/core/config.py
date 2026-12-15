@@ -126,6 +126,7 @@ class Settings(BaseSettings):
                 p == "dev-fallback"
                 for p in (
                     self.llm_provider,
+                    self.llm_fallback_provider,
                     self.stt_provider,
                     self.tts_provider,
                     self.pronunciation_provider,
