@@ -97,3 +97,47 @@ export function validateReset(form: ResetForm): FieldErrors<ResetField> {
 export function hasErrors(errors: object): boolean {
   return Object.keys(errors).length > 0
 }
+
+export interface ChangePasswordForm {
+  currentPassword: string
+  newPassword: string
+  confirmPassword: string
+}
+
+export type ChangePasswordField = keyof ChangePasswordForm
+
+export function validateChangePassword(
+  form: ChangePasswordForm,
+  context: { email?: string; fullName?: string } = {},
+): FieldErrors<ChangePasswordField> {
+  const errors: FieldErrors<ChangePasswordField> = {}
+  if (!form.currentPassword) errors.currentPassword = 'Enter your current password.'
+  const problem = validateNewPassword(form.newPassword, context)
+  if (problem) errors.newPassword = problem
+  else if (form.newPassword === form.currentPassword) errors.newPassword = 'Choose a password you are not using now.'
+  if (!errors.newPassword && form.confirmPassword !== form.newPassword) errors.confirmPassword = 'The passwords do not match.'
+  return errors
+}
+
+export interface ContactForm {
+  name: string
+  email: string
+  message: string
+}
+
+export type ContactField = keyof ContactForm
+
+export const CONTACT_MESSAGE_MIN = 10
+export const CONTACT_MESSAGE_MAX = 2000
+
+export function validateContact(form: ContactForm): FieldErrors<ContactField> {
+  const errors: FieldErrors<ContactField> = {}
+  if (!form.name.trim()) errors.name = 'Enter your name.'
+  else if (form.name.trim().length > 100) errors.name = 'Use 100 characters or fewer.'
+  const emailError = validateEmail(form.email)
+  if (emailError) errors.email = emailError
+  const message = form.message.trim()
+  if (message.length < CONTACT_MESSAGE_MIN) errors.message = `Write at least ${CONTACT_MESSAGE_MIN} characters.`
+  else if (message.length > CONTACT_MESSAGE_MAX) errors.message = `Use ${CONTACT_MESSAGE_MAX} characters or fewer.`
+  return errors
+}

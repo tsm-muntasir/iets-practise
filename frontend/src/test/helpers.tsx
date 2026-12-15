@@ -24,6 +24,7 @@ export function makeUser(over: Partial<Me> = {}): Me {
     id: '11111111-1111-1111-1111-111111111111',
     email: 'ada@example.com',
     email_verified: true,
+    has_password: true,
     status: 'active',
     roles: ['learner'],
     profile: {

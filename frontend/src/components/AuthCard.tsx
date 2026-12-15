@@ -12,7 +12,7 @@ interface AuthCardProps {
 export function AuthCard({ title, subtitle, children }: AuthCardProps) {
   return (
     <div className="auth-shell">
-      <Link to="/login" className="auth-brand">
+      <Link to="/" className="auth-brand">
         <span className="auth-brand-mark" aria-hidden="true" />
         SpeakMaster AI
       </Link>

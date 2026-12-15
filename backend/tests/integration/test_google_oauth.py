@@ -70,6 +70,7 @@ async def test_callback_creates_verified_account_and_sends_pkce_verifier(client,
     me = (await client.get(f"{API}/users/me", headers=bearer(response.json()["access_token"]))).json()
     assert me["email"] == "ada@example.com" and me["email_verified"] is True
     assert me["profile"]["full_name"] == "Ada Lovelace" and me["roles"] == ["learner"]
+    assert me["has_password"] is False  # Google-only accounts have no password to re-enter
     async with engine.connect() as conn:
         assert (await conn.execute(text("SELECT password_hash FROM users"))).scalar_one() is None
 

@@ -23,6 +23,7 @@ async def test_new_user_has_defaults_and_is_not_onboarded(client, emails):
     access = await signed_in(client, emails, "ada@example.com")
     me = (await client.get(f"{API}/users/me", headers=bearer(access))).json()
     assert me["onboarding_completed"] is False and me["goals"] == []
+    assert me["has_password"] is True
     assert me["roles"] == ["learner"]
     assert me["preferences"]["accent"] == "en-GB" and me["preferences"]["recording_retention_days"] == 90
     assert "password_hash" not in str(me)

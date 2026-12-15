@@ -22,3 +22,16 @@ export function GuestOnly() {
   if (status === 'authenticated') return <Navigate to="/app" replace />
   return <Outlet />
 }
+
+/**
+ * New learners finish onboarding first, because the dashboard is built from their answers. Settings
+ * stays reachable so they can still change a password or delete the account.
+ */
+export function RequireOnboarded() {
+  const { user } = useAuth()
+  const location = useLocation()
+  if (user && !user.onboarding_completed && !location.pathname.startsWith('/app/settings')) {
+    return <Navigate to="/app/onboarding" replace />
+  }
+  return <Outlet />
+}

@@ -47,6 +47,7 @@ class UserService:
             id=user.id,
             email=user.email,
             email_verified=user.email_verified_at is not None,
+            has_password=user.password_hash is not None,
             status=user.status,
             roles=await self.users.role_names(user.id),
             profile=ProfileOut.model_validate(profile),
