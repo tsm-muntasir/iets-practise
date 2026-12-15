@@ -17,6 +17,7 @@ class OutgoingEmail:
     to: str
     subject: str
     text: str
+    reply_to: str | None = None
 
 
 class EmailSender(Protocol):
@@ -47,6 +48,8 @@ class SmtpEmailSender:
         mail["From"] = self._s.email_from
         mail["To"] = message.to
         mail["Subject"] = message.subject
+        if message.reply_to:
+            mail["Reply-To"] = message.reply_to
         mail.set_content(message.text)
         await aiosmtplib.send(
             mail,
@@ -101,4 +104,40 @@ def already_registered_email(settings: Settings, to: str) -> OutgoingEmail:
             f"Log in: {base}/login\nForgot your password: {base}/forgot-password\n\n"
             "If this was not you, no action is needed.\n"
         ),
+    )
+
+
+def password_changed_email(settings: Settings, to: str) -> OutgoingEmail:
+    base = settings.frontend_url.rstrip("/")
+    return OutgoingEmail(
+        to=to,
+        subject="Your SpeakMaster AI password was changed",
+        text=(
+            "The password for your account was just changed, and other devices were logged out.\n\n"
+            f"If this was not you, reset your password now: {base}/forgot-password\n"
+        ),
+    )
+
+
+def deletion_requested_email(settings: Settings, to: str, token: str, days: int) -> OutgoingEmail:
+    link = f"{settings.frontend_url.rstrip('/')}/cancel-deletion?token={token}"
+    return OutgoingEmail(
+        to=to,
+        subject="Your SpeakMaster AI account is scheduled for deletion",
+        text=(
+            f"We received a request to delete your account. It will be permanently deleted in {days} days, "
+            "and you have been logged out everywhere.\n\n"
+            f"Changed your mind? Cancel the deletion any time before then:\n\n{link}\n\n"
+            "If you did not make this request, cancel it with the link and then reset your password.\n"
+        ),
+    )
+
+
+def contact_message_email(support: str, name: str, sender: str, message: str) -> OutgoingEmail:
+    # User-supplied text goes in the body only. The subject is fixed, so it cannot inject headers.
+    return OutgoingEmail(
+        to=support,
+        subject="New message from the SpeakMaster AI contact form",
+        reply_to=sender,
+        text=f"From: {name} <{sender}>\n\n{message}\n",
     )

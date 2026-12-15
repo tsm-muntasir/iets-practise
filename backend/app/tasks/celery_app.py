@@ -24,6 +24,11 @@ celery_app.conf.update(
     task_default_queue="default",
     # Queues named in docs/ARCHITECTURE.md section 12. Only `default` has tasks so far.
     task_routes={},
+    beat_schedule={
+        # Hourly, so a deletion happens soon after its grace period ends.
+        "accounts-purge": {"task": "accounts.purge", "schedule": 3600.0},
+    },
+    imports=("app.tasks.maintenance",),
 )
 
 

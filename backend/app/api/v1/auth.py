@@ -6,6 +6,7 @@ from app.api.deps import AuthSvc, Client, CurrentUser, Db, State, UserSvc, csrf_
 from app.core.errors import AppError
 from app.core.tokens import hash_token
 from app.repositories.users import AuthRepository
+from app.schemas.account import CancelDeletionRequest, ChangePasswordRequest
 from app.schemas.auth import (
     AccessTokenResponse,
     EmailRequest,
@@ -20,6 +21,7 @@ from app.schemas.auth import (
     TokenRequest,
 )
 from app.schemas.users import MeOut
+from app.services.account_service import AccountService
 from app.services.auth_service import IssuedTokens
 from app.services.google_oauth import GoogleOAuthService
 
@@ -191,3 +193,25 @@ async def google_callback(
 ) -> AccessTokenResponse:
     issued = await _google(svc, db, state).callback(body.code, body.state, client)
     return _tokens(response, state, issued)
+
+
+@router.post("/cancel-deletion", response_model=MessageResponse)
+async def cancel_deletion(
+    body: CancelDeletionRequest, db: Db, state: State, client: Client
+) -> MessageResponse:
+    """Public on purpose: a user whose deletion is pending cannot log in. The emailed token is the proof."""
+    await AccountService(db, state.settings, state.email, state.limiter).cancel_deletion(body.token, client)
+    return MessageResponse(message="Your account has been restored. You can log in again.")
+
+
+@router.post("/change-password", response_model=MessageResponse)
+async def change_password(
+    body: ChangePasswordRequest, request: Request, user: CurrentUser, db: Db, state: State, client: Client
+) -> MessageResponse:
+    """Lives under /auth on purpose: the refresh cookie is only sent to /api/v1/auth, and the server
+    needs it to know which login session to keep when it ends the others."""
+    refresh = request.cookies.get(state.settings.refresh_cookie_name)
+    accounts = AccountService(db, state.settings, state.email, state.limiter)
+    ended = await accounts.change_password(user, body.current_password, body.new_password, refresh, client)
+    suffix = f" {ended} other device(s) were logged out." if ended else ""
+    return MessageResponse(message="Your password has been changed." + suffix)

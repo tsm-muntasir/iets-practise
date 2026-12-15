@@ -110,7 +110,9 @@ class AuthToken(Base):
 
     __tablename__ = "auth_tokens"
     __table_args__ = (
-        CheckConstraint(in_list("purpose", ("verify_email", "reset_password")), name="purpose_valid"),
+        CheckConstraint(
+            in_list("purpose", ("verify_email", "reset_password", "cancel_deletion")), name="purpose_valid"
+        ),
         Index("ix_auth_tokens_user_id_purpose", "user_id", "purpose"),
     )
 

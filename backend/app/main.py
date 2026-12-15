@@ -13,7 +13,7 @@ from redis.asyncio import Redis
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.api.deps import AppState
-from app.api.v1 import admin, auth, health, users
+from app.api.v1 import admin, auth, health, public, users
 from app.core.config import Settings, get_settings
 from app.core.db import create_engine, create_session_factory
 from app.core.errors import AppError, error_body
@@ -125,6 +125,7 @@ def create_app(settings: Settings | None = None, state: AppState | None = None) 
     app.include_router(auth.router, prefix=prefix)
     app.include_router(users.router, prefix=prefix)
     app.include_router(admin.router, prefix=prefix)
+    app.include_router(public.router, prefix=prefix)
     return app
 
 
