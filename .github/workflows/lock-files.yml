@@ -1,0 +1,48 @@
+# Generates the pinned dependency lock files and commits them to the branch.
+# Runs once when this file is pushed, and on demand (Actions tab, "Run workflow") when dependencies change.
+name: Update lock files
+
+on:
+  workflow_dispatch:
+  push:
+    paths: [".github/workflows/lock-files.yml"]
+
+permissions:
+  contents: write
+
+jobs:
+  lock:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Python lock files (hash-pinned, all platforms)
+        working-directory: backend
+        run: |
+          pip install uv
+          uv pip compile requirements.txt --universal --python-version 3.11 --generate-hashes -o requirements.lock
+          uv pip compile requirements-dev.txt --universal --python-version 3.11 --generate-hashes -o requirements-dev.lock
+      - name: Show available versions and peer ranges (diagnostic)
+        working-directory: frontend
+        run: |
+          for pkg in react-router-dom vite vitest @vitejs/plugin-react jsdom @testing-library/react eslint typescript-eslint; do
+            echo "== $pkg"; npm view "$pkg" version dist-tags.latest peerDependencies.vite peerDependencies.react --json 2>/dev/null | tr -d '\n'; echo
+          done
+      - name: package-lock.json
+        working-directory: frontend
+        run: |
+          rm -f package-lock.json
+          npm install --package-lock-only --ignore-scripts
+      - name: Commit changes
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add backend/requirements.lock backend/requirements-dev.lock frontend/package-lock.json
+          git diff --cached --quiet && { echo "lock files already up to date"; exit 0; }
+          git commit -m "chore: update dependency lock files"
+          git push

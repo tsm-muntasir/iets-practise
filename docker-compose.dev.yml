@@ -1,0 +1,45 @@
+# Development overlay: `make dev` (docker compose -f docker-compose.yml -f docker-compose.dev.yml ...).
+# Adds MinIO (S3-compatible storage), the Vite dev server, hot reload and localhost-only ports.
+
+services:
+  postgres:
+    ports: ["127.0.0.1:5432:5432"]
+
+  redis:
+    ports: ["127.0.0.1:6379:6379"]
+
+  api:
+    command: ["uvicorn", "app.main:app_factory", "--factory", "--host", "0.0.0.0", "--port", "8000", "--reload"]
+    volumes:
+      - ./backend/app:/app/app:ro
+    ports: ["127.0.0.1:8000:8000"]
+
+  frontend:
+    build:
+      context: ./frontend
+      target: dev
+    restart: unless-stopped
+    environment:
+      # Vite proxies /api to this address, so the browser sees one origin and cookies just work.
+      VITE_DEV_API_TARGET: http://api:8000
+    volumes:
+      - ./frontend/src:/app/src
+      - ./frontend/index.html:/app/index.html:ro
+    ports: ["127.0.0.1:5173:5173"]
+    depends_on: [api]
+    networks: [internal]
+
+  minio:
+    image: minio/minio:latest
+    command: ["server", "/data", "--console-address", ":9001"]
+    restart: unless-stopped
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-minioadmin}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?set MINIO_ROOT_PASSWORD}
+    volumes:
+      - miniodata:/data
+    ports: ["127.0.0.1:9000:9000", "127.0.0.1:9001:9001"]
+    networks: [internal]
+
+volumes:
+  miniodata: {}

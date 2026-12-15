@@ -1,0 +1,24 @@
+/* SpeakMaster AI design tokens. Bootstrap 5 variables are mapped onto these in base.css. */
+:root {
+  --sm-navy: #0b1f3a;
+  --sm-navy-hover: #14305a;
+  --sm-indigo: #4f46e5;
+  --sm-indigo-hover: #4338ca;
+  --sm-teal: #0d9488;
+  --sm-bg: #f6f7fb;
+  --sm-surface: #ffffff;
+  --sm-border: #dfe3ec;
+  --sm-text: #172033;
+  --sm-text-muted: #5a6478;
+  --sm-success: #16803c;
+  --sm-warning: #b45309;
+  --sm-danger: #b42318;
+
+  --sm-radius: 12px;
+  --sm-radius-sm: 8px;
+  --sm-shadow: 0 1px 2px rgba(11, 31, 58, 0.06), 0 8px 24px rgba(11, 31, 58, 0.06);
+  --sm-focus: 0 0 0 3px rgba(79, 70, 229, 0.35);
+
+  --sm-font-body: 'Inter Variable', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --sm-font-heading: 'Manrope Variable', 'Inter Variable', system-ui, sans-serif;
+}

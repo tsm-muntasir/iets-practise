@@ -1,6 +1,6 @@
 # SpeakMaster AI: Product Requirements Document
 
-Status: Draft v0.1 (Phase 1). Date: 2026-12-15.
+Status: v0.2 (owner decisions incorporated). Date: 2026-12-15.
 Source: Master Development Prompt (sections 1-17). This PRD restates those requirements, resolves ambiguities, and records the defaults chosen.
 
 ## 1. Product summary
@@ -9,7 +9,7 @@ SpeakMaster AI is a subscription SaaS that acts as an on-demand English speaking
 
 Positioning rules that apply everywhere in the product:
 
-- All AI band scores are **estimated practice scores**, never official IELTS results. The product is not affiliated with or endorsed by IELTS (IDP, British Council, Cambridge). The UI, reports, emails, and marketing copy must carry this label. Marketing must not say "official", "certified", or "guaranteed band".
+- All AI band scores are **estimated practice scores**, never official IELTS results. The exact label shown with every score is: **"AI-generated practice estimate — not an official IELTS score."** It stays until the calibration acceptance criteria in CALIBRATION.md are met, and even afterwards the score is never described as official. The product is not affiliated with or endorsed by IELTS (IDP, British Council, Cambridge). The UI, reports, emails, and marketing copy must carry this label. Marketing must not say "official", "certified", or "guaranteed band".
 - Scoring uses the publicly published IELTS Speaking band descriptors as a rubric reference. We do not claim to replicate examiner judgement.
 - A score that could not be measured is shown as "Not assessed", never inferred or invented (see section 6, Pronunciation).
 
@@ -63,11 +63,14 @@ Priority: P0 = required for Definition of Done, P1 = required for production lau
 - Two feedback modes: Instant Correction (after each turn) and Natural Conversation (report at end).
 - Tutor behaviour: waits for the user to finish, encourages longer answers, avoids vocabulary above the learner's level, corrects only important errors in flow.
 - Text input fallback when the microphone is unavailable.
+- Delivery order (owner decision): the first tutor release uses standard turn-based recording (record, transcribe, reply, speak). Low-latency streaming voice is a **separate module** built after the IELTS speaking exam workflow is stable.
 
 ### D. Pronunciation lab (P0 core, P1 depth)
 - Record words, sentences, paragraphs, longer responses. Show original text, recognised speech, reference audio, words to improve, phoneme feedback where supported, suggested exercises.
 - Playback of the user's recording, reference pronunciation (TTS), and individual words.
-- en-GB and en-US models selectable.
+- The learner selects a preferred learning accent, British (en-GB) or American (en-US). Reference audio is labelled with the accent actually used.
+- Phoneme-level feedback is shown only where the provider returns it. If en-GB phoneme data is unavailable, en-GB users get en-GB word-level feedback, and any phoneme feedback comes from the en-US model and is labelled as such. It is never presented as British phoneme feedback.
+- Valid British and American pronunciation variants are not penalised. Details in PROVIDERS.md section 7.
 - Scoring must come from a pronunciation assessment provider (acoustic), not STT confidence. Capability is declared per locale; the UI shows whether feedback is "Phoneme-level assessed" or "Approximate (word-level)". See ARCHITECTURE.md section 7.
 - Repeated difficulty tracking across sessions (P1).
 
@@ -101,23 +104,25 @@ Separate admin layout with server-side RBAC: user management, content management
 ### Subscriptions (P1)
 Plans: Free, Pro ($7.99/mo suggested), Premium ($14.99/mo suggested), Institutional (custom). Server-side entitlement checks. Stripe first; a Bangladesh gateway behind the same `PaymentProvider` interface. Webhook-verified state only: the client redirect never grants access.
 
-## 5. Plan entitlements (initial defaults, editable by admin)
+## 5. Plan entitlements
 
-"Unlimited" is never offered for AI-metered features. Pro and Premium have high but finite fair-use caps, and the pricing page states them.
+Full detail, enforcement design and administration are in [QUOTAS.md](QUOTAS.md). Limits are **provisional launch experiments** stored in the database and editable by admins without code changes. Commercial pricing is finalised only after real API cost data is reviewed.
 
 | Entitlement | Free | Pro | Premium |
 |---|---|---|---|
-| Tutor sessions per day | 2 (max 5 min each) | 10 (max 20 min) | 25 (max 30 min) |
-| IELTS mock tests per month | 1 | 8 | 20 |
-| Report detail | Summary band + 3 priorities | Full report | Full report + model answers for every part |
-| Pronunciation checks per day | 5 | 50 | 150 |
-| Grammar feedback | Basic | Advanced | Advanced |
-| Vocabulary notebook | 100 words | 5,000 words | 5,000 words |
-| History retention | 7 days | Full | Full |
-| Analytics | Basic | Advanced | Advanced + study plan |
-| Processing priority | Standard | Standard | Priority queue |
+| AI speaking practice per day | 10 min | 45 min | 120 min |
+| Full IELTS mock tests per month | 1 | 8 | 20 |
+| Speaking feedback | Basic | Detailed | Detailed |
+| Grammar and vocabulary analysis | Basic | Full | Full |
+| Pronunciation Lab | No | Yes | Yes |
+| Analytics | Basic | Standard | Advanced |
+| Personalised study plan | No | No | Yes |
+| Priority processing | No | No | Yes |
+| Practice history | 7 days | Full | Full |
 
-These numbers are placeholders chosen to keep Free cost-bounded. They must be validated against measured per-session AI cost before launch (see Roadmap Phase 8, "cost model" task). Each plan also carries a monthly AI-cost ceiling per user as a circuit breaker.
+Backend requirements: server-side enforcement only; usage tracked per user across all sessions and devices; remaining daily and monthly allowance visible to the user; all provider usage recorded; limits editable by admins. No plan advertises "unlimited" AI usage.
+
+Payments (see [PAYMENTS.md](PAYMENTS.md)): Stripe monthly and yearly subscriptions for international users. Bangladesh users start with prepaid 30-day and 90-day passes (manual verified payment first, then a local gateway once eligibility and its validation API are verified). Recurring billing is never assumed for local payments.
 
 ## 6. Key product decisions and defaults
 
@@ -130,6 +135,13 @@ These numbers are placeholders chosen to keep Free cost-bounded. They must be va
 | Training on user data | Off. No opt-in in v1 | Requirement: explicit consent only |
 | Account deletion | Soft-delete with 14-day grace, then hard delete of data and storage objects | Recoverability against accidents, then compliance |
 | Languages of UI | English only at launch | Scope. Native language is stored to tailor explanations later |
+| Frontend language | TypeScript (strict), React, Vite, Bootstrap 5, separate CSS files, no Tailwind | Owner decision |
+| Initial providers | OpenAI (LLM, TTS), Deepgram (STT), Azure AI Speech (pronunciation) behind interfaces | Owner decision. See PROVIDERS.md |
+| Accent handling | User-selected en-GB or en-US learning accent. Phoneme feedback only where supported and always labelled | Owner decision. See PROVIDERS.md section 7 |
+| Score calibration | Human calibration before presenting the AI as reliable. Scores labelled as practice estimates until then | Owner decision. See CALIBRATION.md |
+| Minimum age | 16 and over at launch, confirmed at registration, with the confirmation timestamp stored | My default pending lawyer review. Children's accounts are out of scope |
+| Hosting | Single Ubuntu VM, Docker Compose, Nginx, no Kubernetes at MVP. Staging and production configured separately | Owner decision |
+| Real-time voice | Separate module after the IELTS exam is stable | Owner decision |
 | Admin UI | Same React app, separate layout and lazy-loaded chunk, behind server RBAC. Can be fronted by a separate hostname in Nginx | One toolchain; security comes from the API, not from hiding the UI |
 
 ## 7. Non-functional requirements
@@ -161,6 +173,20 @@ These numbers are placeholders chosen to keep Free cost-bounded. They must be va
 | Bangladesh payment gateway integration unknown | Choose gateway and verify its API in Phase 8 before building; interface isolates the choice |
 | Scope size | Phased delivery with tests after each phase; no phase starts before the previous exit criteria pass |
 
-## 10. Open questions for the product owner
+## 10. Legal and compliance
 
-See the end of DEVELOPMENT_ROADMAP.md.
+The owner approved drafting a Privacy Policy, Terms of Service, Cookie Policy and a data retention policy. These are templates written by me, **not legal advice**, marked "DRAFT, not legally reviewed" in the repository. A qualified lawyer must review them before public commercial launch, and the product makes no claim of legal compliance until then. Topics that need specific review:
+
+- Learner audio recordings (voice data, retention, deletion).
+- Personal data and international transfers (users in Bangladesh, India, Pakistan, Nepal, Southeast Asia and elsewhere, each with its own regime).
+- AI provider data processing (OpenAI, Deepgram, Azure) and sub-processor disclosure.
+- Deletion requests and the 14-day deletion grace period.
+- Subscription cancellation, refunds, auto-renewal disclosures and payment disputes.
+- Children: minimum age 16, how age is confirmed, what happens if a minor is found.
+- Cookie use (the SPA uses only an essential refresh-token cookie in v1, with no analytics cookies).
+
+Drafts are produced in Phase 2 with the public pages (`docs/legal/`).
+
+## 11. Hosting and operations (initial)
+
+Single cloud VM (Ubuntu) running Docker Compose: Nginx (HTTPS), React static build, FastAPI, PostgreSQL, Redis, Celery workers, S3-compatible object storage for recordings. Requirements: HTTPS, automated database backups, secrets in environment (never committed), health checks, structured logging, monitoring, persistent volumes, separate staging and production configuration. The architecture stays portable for a later move to managed containers and databases. See ARCHITECTURE.md section 15.

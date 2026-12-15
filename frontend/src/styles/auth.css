@@ -1,0 +1,109 @@
+.auth-shell {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 2rem 1rem;
+}
+
+.auth-brand {
+  font-family: var(--sm-font-heading);
+  font-weight: 800;
+  font-size: 1.35rem;
+  color: var(--sm-navy);
+  text-decoration: none;
+  margin-bottom: 1.5rem;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.auth-brand-mark {
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  background: linear-gradient(135deg, var(--sm-navy), var(--sm-indigo));
+  display: inline-block;
+}
+
+.auth-card {
+  width: 100%;
+  max-width: 440px;
+  background: var(--sm-surface);
+  border: 1px solid var(--sm-border);
+  border-radius: var(--sm-radius);
+  box-shadow: var(--sm-shadow);
+  padding: 2rem;
+}
+
+.auth-card h1 {
+  font-size: 1.5rem;
+  margin-bottom: 0.25rem;
+}
+
+.auth-divider {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  color: var(--sm-text-muted);
+  font-size: 0.85rem;
+  margin: 1.25rem 0;
+}
+
+.auth-divider::before,
+.auth-divider::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: var(--sm-border);
+}
+
+.auth-footnote {
+  max-width: 440px;
+  text-align: center;
+  font-size: 0.8rem;
+  color: var(--sm-text-muted);
+  margin-top: 1rem;
+}
+
+.field-error {
+  color: var(--sm-danger);
+  font-size: 0.875rem;
+  margin-top: 0.25rem;
+}
+
+.toast-host {
+  position: fixed;
+  right: 1rem;
+  bottom: 1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  z-index: 1080;
+  max-width: min(380px, calc(100vw - 2rem));
+}
+
+.toast-item {
+  background: var(--sm-surface);
+  border: 1px solid var(--sm-border);
+  border-left-width: 4px;
+  border-radius: var(--sm-radius-sm);
+  box-shadow: var(--sm-shadow);
+  padding: 0.75rem 1rem;
+  display: flex;
+  gap: 0.75rem;
+  align-items: flex-start;
+}
+
+.toast-item.success {
+  border-left-color: var(--sm-success);
+}
+
+.toast-item.error {
+  border-left-color: var(--sm-danger);
+}
+
+.toast-item.info {
+  border-left-color: var(--sm-indigo);
+}

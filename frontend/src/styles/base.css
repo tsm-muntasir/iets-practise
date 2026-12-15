@@ -1,0 +1,88 @@
+/* Global styles and Bootstrap 5 overrides. */
+body {
+  background: var(--sm-bg);
+  color: var(--sm-text);
+  font-family: var(--sm-font-body);
+  -webkit-font-smoothing: antialiased;
+}
+
+h1,
+h2,
+h3,
+h4,
+.sm-heading {
+  font-family: var(--sm-font-heading);
+  color: var(--sm-navy);
+  letter-spacing: -0.01em;
+}
+
+a {
+  color: var(--sm-indigo);
+}
+
+a:hover {
+  color: var(--sm-indigo-hover);
+}
+
+.btn-primary {
+  --bs-btn-bg: var(--sm-navy);
+  --bs-btn-border-color: var(--sm-navy);
+  --bs-btn-hover-bg: var(--sm-navy-hover);
+  --bs-btn-hover-border-color: var(--sm-navy-hover);
+  --bs-btn-active-bg: var(--sm-navy-hover);
+  --bs-btn-active-border-color: var(--sm-navy-hover);
+  --bs-btn-disabled-bg: var(--sm-navy);
+  --bs-btn-disabled-border-color: var(--sm-navy);
+  --bs-btn-focus-shadow-rgb: 79, 70, 229;
+}
+
+.btn-outline-primary {
+  --bs-btn-color: var(--sm-navy);
+  --bs-btn-border-color: var(--sm-navy);
+  --bs-btn-hover-bg: var(--sm-navy);
+  --bs-btn-hover-border-color: var(--sm-navy);
+  --bs-btn-active-bg: var(--sm-navy);
+  --bs-btn-active-border-color: var(--sm-navy);
+}
+
+.form-control:focus,
+.form-check-input:focus,
+.btn:focus-visible {
+  border-color: var(--sm-indigo);
+  box-shadow: var(--sm-focus);
+}
+
+.form-check-input:checked {
+  background-color: var(--sm-indigo);
+  border-color: var(--sm-indigo);
+}
+
+.text-muted-sm {
+  color: var(--sm-text-muted);
+}
+
+.skip-link {
+  position: absolute;
+  left: -999px;
+  top: 0;
+  background: var(--sm-navy);
+  color: #fff;
+  padding: 0.5rem 1rem;
+  z-index: 2000;
+}
+
+.skip-link:focus {
+  left: 0.5rem;
+  top: 0.5rem;
+}
+
+.visually-hidden-focusable:not(:focus):not(:focus-within) {
+  position: absolute !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}

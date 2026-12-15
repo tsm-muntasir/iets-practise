@@ -1,0 +1,32 @@
+# Staging / production edge. ${SERVER_NAME} is substituted by the Nginx image's envsubst step.
+# Certificates are issued by certbot (see docs/DEPLOYMENT.md) into /etc/letsencrypt.
+
+limit_req_zone $binary_remote_addr zone=auth:10m rate=10r/s;
+map $http_upgrade $connection_upgrade { default upgrade; '' close; }
+
+server_tokens off;
+
+server {
+    listen 80;
+    server_name ${SERVER_NAME};
+
+    location /.well-known/acme-challenge/ { root /var/www/certbot; }
+    location = /nginx-health { access_log off; default_type text/plain; return 200 "ok\n"; }
+    location / { return 301 https://$host$request_uri; }
+}
+
+server {
+    listen 443 ssl;
+    http2 on;
+    server_name ${SERVER_NAME};
+
+    ssl_certificate     /etc/letsencrypt/live/${SERVER_NAME}/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/${SERVER_NAME}/privkey.pem;
+    ssl_protocols TLSv1.2 TLSv1.3;
+    ssl_prefer_server_ciphers off;
+    ssl_session_cache shared:SSL:10m;
+    ssl_session_timeout 1d;
+    ssl_session_tickets off;
+
+    include /etc/nginx/templates-src/common-locations.inc;
+}

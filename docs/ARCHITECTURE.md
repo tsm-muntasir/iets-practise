@@ -1,6 +1,6 @@
 # SpeakMaster AI: Architecture
 
-Status: Proposed v0.1 (Phase 1). Nothing here is implemented yet. Decisions marked **[Decision]** are my defaults and are open to change at the review gate. Provider facts marked **[Verify]** must be re-checked against current vendor documentation before the phase that depends on them.
+Status: v0.2 (owner decisions incorporated). Decisions marked **[Decision]** are approved or my stated defaults. Related documents: PROVIDERS.md, QUOTAS.md, PAYMENTS.md, CALIBRATION.md. Provider facts marked **[Verify]** must be re-checked against current vendor documentation before the phase that depends on them.
 
 ## 1. System overview
 
@@ -38,11 +38,11 @@ Principles
 
 | Layer | Choice | Notes |
 |---|---|---|
-| Frontend | React 18, Vite, React Router, Bootstrap 5, separate CSS files, Recharts, Axios | **[Decision]** JavaScript (JSX) to match the suggested layout. TypeScript is the alternative; switching later is costly, so confirm at review. |
+| Frontend | React 18, TypeScript, Vite, React Router, Bootstrap 5, separate CSS files, Recharts, Axios | **[Decision, owner]** TypeScript with `strict: true` (plus `noUncheckedIndexedAccess`), `.tsx` files. API types live in `src/types/api.ts`, and are kept in step with the backend OpenAPI schema (generated types are a Phase 2 improvement). Bootstrap 5 with separate CSS files. No Tailwind. |
 | State | React Context + `useReducer` for auth and UI; TanStack Query for server state | Query handles caching, loading and error states uniformly. |
 | Backend | Python 3.11, FastAPI, Pydantic v2, SQLAlchemy 2.x (async) with asyncpg, Alembic | **[Decision]** Async end to end because voice sessions hold many concurrent WebSockets and provider calls. |
 | Database | PostgreSQL 16 | Tests run against real Postgres, not SQLite, because we rely on JSONB, enums, partial indexes and constraint behaviour. |
-| Queue | Redis + Celery | Redis is also used for rate limiting, short-lived session state and quota counters. |
+| Queue | Redis + Celery | Redis is also used for rate limiting, OAuth state, one-time WebSocket tickets and short-lived caches. It is not the source of truth for quotas. |
 | Storage | S3-compatible (MinIO in dev, S3 or equivalent in prod) | Private bucket, signed URLs, lifecycle rules. |
 | Proxy | Nginx | TLS termination, static SPA, `/api` proxy, WebSocket upgrade, request size limits. |
 | CI/CD | GitHub Actions | Lint, test, build images, migration check, deploy. |
@@ -96,29 +96,29 @@ class PronunciationAssessmentProvider(Protocol):
 
 Selection is by configuration (`LLM_PROVIDER=openai`, etc.), resolved by a factory at startup. Provider config can be overridden at runtime by admin only for non-secret settings (model tier mapping, enable/disable); secrets stay in environment or a secret manager.
 
-Initial implementations **[Decision, to confirm]**
+Approved initial implementations **[Decision, owner]**
 
-| Capability | Initial provider | Why | Alternatives behind the same interface |
-|---|---|---|---|
-| LLM | OpenAI | Strong JSON-schema output, one vendor for dev simplicity | Anthropic, Gemini |
-| STT | Deepgram (streaming, word timestamps) | Low-latency streaming and word-level timing, which the fluency analysis needs **[Verify current model and pricing]** | OpenAI transcription, Google STT |
-| TTS | OpenAI TTS | Same vendor as the LLM, configurable voices **[Verify voice list]** | ElevenLabs, Google TTS, Azure |
-| Pronunciation | Azure Speech Pronunciation Assessment | One of the few managed services with word and phoneme-level acoustic scoring, scripted and unscripted | Self-hosted alignment model (later), SpeechAce-type vendors |
+| Capability | Provider | Notes |
+|---|---|---|
+| LLM and evaluation | OpenAI | Two model tiers (`fast`, `quality`) configured by environment variables |
+| Text-to-speech | OpenAI | Voice configurable per user and globally |
+| Speech-to-text | Deepgram | Batch first. Streaming arrives with the real-time module |
+| Pronunciation assessment | Azure AI Speech | Capability declared per locale (section 7) |
 
-Model IDs are configuration, not code, because vendor model names change. Phase 3 records the exact models chosen and the date verified.
+Model IDs, voices and prices are configuration, not code, and the repository ships **no guessed model names or prices**. A provider is `configured` only when its key and required model settings exist, otherwise features report `not_configured`. Full details (environment variables, retries, circuit breaker, fallbacks, accent policy) are in [PROVIDERS.md](PROVIDERS.md). The interface layer is built first, with a contract test suite, so providers are replaceable.
 
 ## 5. Metered AI gateway
 
 All provider calls go through `services/ai_gateway.py`:
 
-1. Resolve the user's plan and the feature key (for example `tutor.turn`, `ielts.evaluate`).
-2. Check and atomically reserve quota (Redis counters with Postgres as source of truth; reconciled by a nightly job).
-3. Check the per-user monthly cost ceiling.
-4. Call the provider with timeout and bounded retry (idempotent calls only).
-5. Write `ai_usage_logs` (provider, model, feature, input/output tokens or audio seconds, estimated cost, latency, status, request id).
-6. On failure, release the reservation and return a typed error. The UI shows the reason.
+1. Resolve the user's entitlements (plan, plus admin override, plus global caps).
+2. Atomically reserve quota in **PostgreSQL** with a conditional `UPDATE ... WHERE used + n <= limit` on `usage_counters`. Counters are per user, so multiple sessions or devices cannot multiply the allowance. See [QUOTAS.md](QUOTAS.md).
+3. Check the per-user monthly cost ceiling (active only when provider prices are configured).
+4. Call the provider with timeout, bounded retry (idempotent calls only) and circuit breaker.
+5. Write `ai_usage_logs`: provider, model, feature, tokens, audio seconds or characters, cost (or `NULL` if no price is configured), latency, status, request ID.
+6. On provider failure, refund the reservation and return a typed error. The UI shows the reason.
 
-This gives the admin AI-usage and cost views, the circuit breaker, and the data for pricing validation.
+This provides the admin AI-usage and cost views, the circuit breaker, and the data for pricing validation.
 
 ## 6. Structured AI outputs
 
@@ -147,11 +147,14 @@ Rules
 - Transcript-based criteria depend on STT accuracy, and accented speech may be mis-transcribed. The report shows a transcript confidence note when STT word confidence is low, and the learner can correct the transcript and re-run evaluation.
 - Every evaluation row stores `rubric_version`, `scoring_method`, `prompt_version`, `model`, and `signals` (JSON). Analytics only trends scores sharing `rubric_version` and `scoring_method`.
 - Overall band is the mean of available criterion bands rounded to the nearest 0.5, which follows the published convention for IELTS Speaking. Output bands are clamped to 0-9 in 0.5 steps.
-- A calibration set (reference transcripts scored by a qualified human) is a Phase 4 exit item, used to measure LLM-vs-human agreement. Until then, UI copy says "rough estimate".
+- Calibration against qualified human raters follows [CALIBRATION.md](CALIBRATION.md). Human scores are stored in separate tables and never mixed with AI scores. Until the acceptance criteria there are met, every score carries the label **"AI-generated practice estimate — not an official IELTS score."** (`score_label` in every evaluation response).
+- Accent: the pronunciation assessment is locale-driven. Capability (`phoneme`, `word`, `none`) is recorded per evaluation. If the learner prefers en-GB and en-GB phoneme data is unavailable, word-level feedback is labelled en-GB and any phoneme feedback comes from the en-US model and is labelled so. Valid accent variants are not counted as errors (PROVIDERS.md section 7).
 
 ## 8. Real-time voice pipeline (tutor and exam)
 
-**[Decision]** Backend-mediated WebSocket, not browser-direct provider connections.
+**[Decision, owner]** Delivery order: standard recording and transcription workflows come first (exam in Phase 4, turn-based tutor in Phase 5). The streaming pipeline below is built afterwards as a **separate real-time module** once the exam workflow is stable. Turn-based tutor interactions use the same service layer (STT, LLM, TTS interfaces), so the streaming module adds a transport and does not replace the logic.
+
+**[Decision]** For the streaming module: backend-mediated WebSocket, not browser-direct provider connections.
 
 ```mermaid
 sequenceDiagram
@@ -287,7 +290,13 @@ frontend/src/
 - Migrations: Alembic run as a separate one-shot step before the new API version starts. CI checks that the model metadata matches the migration head (no drift).
 - Observability: JSON logs with `request_id` and `user_id` (no PII beyond ID), `/health/live` and `/health/ready` (checks DB, Redis, storage), Prometheus-format metrics endpoint (restricted at Nginx), Sentry-compatible error reporting enabled by DSN. Metrics: request latency, AI latency per provider, token and audio-second usage, queue depth, webhook failures.
 - Backups: nightly `pg_dump` to separate storage with 30-day retention, plus a documented, tested restore procedure. Object storage versioning for recordings is off by default (privacy), and on for exports.
-- Cloud target is unspecified. The Compose and Nginx setup runs on any VM. A managed-container deployment (ECS, Cloud Run, Fly) is a documented alternative decided at Phase 10.
+- **[Decision, owner]** Initial hosting is a single Ubuntu VM running Docker Compose with Nginx. No Kubernetes at the MVP stage. Components stay portable (12-factor configuration, stateless API and workers, external object storage and database volumes) so a later move to managed containers or a managed database is a configuration change.
+- Staging and production are separate stacks with separate env files, databases, buckets, domains and provider credentials (`.env.staging`, `.env.production`, both uncommitted, with `.env.example` as the template). Compose uses a base file plus `docker-compose.dev.yml` (development) and `docker-compose.prod.yml` (staging and production, selected by `ENV=staging|production`, which picks the env file and the Compose project name). One production overlay serves both environments because they differ only by configuration, so they cannot drift apart.
+- HTTPS: Nginx terminates TLS with Let's Encrypt certificates (certbot with automatic renewal). HTTP redirects to HTTPS, and HSTS is enabled in staging and production.
+- Object storage: any S3-compatible service. MinIO runs in development only. Production uses an external S3-compatible service (recommended) so recordings survive loss of the VM. The bucket is private.
+- Persistent volumes for PostgreSQL and Redis (AOF). Database backups are automated and copied off the VM. Restore is rehearsed before launch.
+- Secrets: env files with mode 600 owned by the deploy user, never in the repository or images. Rotation procedure documented in `DEPLOYMENT.md`.
+- Monitoring: health checks in Compose, uptime monitoring against `/health/ready`, log rotation, disk and memory alerts on the VM, and error reporting by DSN.
 
 ## 16. Key trade-offs
 
@@ -296,6 +305,6 @@ frontend/src/
 | Voice transport | Backend WebSocket | Browser-to-provider WebRTC | Metering, quota, persistence, provider portability. Costs some latency. |
 | Admin app | Same SPA, separate layout | Separate repo/app | One toolchain, shared components. Security is enforced on the API. |
 | Pronunciation score | Dedicated acoustic provider | LLM or STT-confidence | Requirement, and the only defensible method. |
-| Quota store | Redis counters, Postgres truth | Postgres only | Speed on hot paths, with reconciliation for accuracy. |
+| Quota store | PostgreSQL atomic conditional update | Redis counters | One source of truth, no reconciliation drift, adequate at MVP scale. Redis may cache entitlement lookups only. |
 | Scores in analytics | Trend only comparable versions | Single continuous line | Prevents false improvement claims. |
 | Async ORM | SQLAlchemy async | Sync with threadpool | Many concurrent long-lived connections. More care needed in tests and migrations. |
