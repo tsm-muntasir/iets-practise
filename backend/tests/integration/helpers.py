@@ -37,7 +37,7 @@ async def login(client: httpx.AsyncClient, email: str, password: str = GOOD_PASS
 
 async def signed_in(client: httpx.AsyncClient, emails, email: str) -> str:
     """Register, verify and log in. Returns the access token. The client keeps the refresh cookie."""
-    await register_verified(client, email)
+    await register_verified(client, emails, email)
     response = await login(client, email)
     assert response.status_code == 200, response.text
     return response.json()["access_token"]
