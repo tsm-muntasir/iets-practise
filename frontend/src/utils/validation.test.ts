@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { hasErrors, validateConsent, validateEmail, validateLogin, validateNewPassword, validateRegister, validateReset } from './validation'
+import { hasErrors, validateChangePassword, validateContact, validateConsent, validateEmail, validateLogin, validateNewPassword, validateRegister, validateReset } from './validation'
 
 const valid = {
   fullName: 'Ada Lovelace',
@@ -103,5 +103,42 @@ describe('validateConsent', () => {
     expect(Object.keys(validateConsent({ acceptTerms: false, confirmAge: true }))).toEqual(['acceptTerms'])
     expect(Object.keys(validateConsent({ acceptTerms: true, confirmAge: false }))).toEqual(['confirmAge'])
     expect(Object.keys(validateConsent({ acceptTerms: false, confirmAge: false })).length).toBe(2)
+  })
+})
+
+describe('validateChangePassword', () => {
+  const base = { currentPassword: 'old passphrase here', newPassword: 'a brand new passphrase', confirmPassword: 'a brand new passphrase' }
+  it('accepts a valid change', () => {
+    expect(hasErrors(validateChangePassword(base))).toBe(false)
+  })
+  it('needs the current password, a policy-compliant new one, and a matching confirmation', () => {
+    expect(validateChangePassword({ ...base, currentPassword: '' }).currentPassword).toBeDefined()
+    expect(validateChangePassword({ ...base, newPassword: 'short', confirmPassword: 'short' }).newPassword).toBeDefined()
+    expect(validateChangePassword({ ...base, confirmPassword: 'different one entirely' }).confirmPassword).toBeDefined()
+  })
+  it('rejects reusing the current password', () => {
+    const same = { currentPassword: 'a brand new passphrase', newPassword: 'a brand new passphrase', confirmPassword: 'a brand new passphrase' }
+    expect(validateChangePassword(same).newPassword).toContain('not using')
+  })
+  it('keeps the name and email rules', () => {
+    expect(validateChangePassword({ ...base, newPassword: 'xx-lovelace-xx-99', confirmPassword: 'xx-lovelace-xx-99' }, { fullName: 'Ada Lovelace' }).newPassword).toContain('name')
+  })
+})
+
+describe('validateContact', () => {
+  const ok = { name: 'Ada', email: 'ada@example.com', message: 'I have a question about pricing.' }
+  it('accepts a normal message', () => {
+    expect(hasErrors(validateContact(ok))).toBe(false)
+  })
+  it('enforces the same limits as the server (10 to 2000 characters)', () => {
+    expect(validateContact({ ...ok, message: 'too short' }).message).toBeDefined()
+    expect(validateContact({ ...ok, message: 'x'.repeat(2001) }).message).toBeDefined()
+    expect(validateContact({ ...ok, message: 'x'.repeat(2000) }).message).toBeUndefined()
+  })
+  it('counts only real content, not padding', () => {
+    expect(validateContact({ ...ok, message: '          a          ' }).message).toBeDefined()
+  })
+  it('requires a name and a valid email', () => {
+    expect(Object.keys(validateContact({ name: ' ', email: 'bad', message: ok.message })).sort()).toEqual(['email', 'name'])
   })
 })

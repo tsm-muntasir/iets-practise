@@ -78,6 +78,11 @@ def test_settings(migrated_database: str):
         rl_email_flow_ip=(1000, 60),
         rl_email_flow_account=(1000, 60),
         rl_api_user=(100000, 60),
+        rl_account_actions=(1000, 60),
+        rl_export_user=(1000, 60),
+        rl_contact_ip=(1000, 60),
+        support_email="support@example.com",
+        deletion_grace_days=14,
     )
 
 

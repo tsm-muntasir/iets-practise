@@ -24,6 +24,9 @@ const PUBLIC_PATHS = new Set([
   '/auth/forgot-password',
   '/auth/reset-password',
   '/auth/verify-email',
+  '/auth/cancel-deletion',
+  '/plans',
+  '/contact',
   '/auth/google/start',
   '/auth/google/callback',
 ])

@@ -23,7 +23,7 @@ from app.core.rate_limit import RateLimiter
 from app.core.security import create_access_token, hash_password, verify_password
 from app.core.session_logic import RefreshOutcome, RefreshTokenState, evaluate_refresh
 from app.core.tokens import generate_token, hash_token
-from app.models.identity import AuthSession, AuthToken, User
+from app.models.identity import AuthSession, User
 from app.repositories.users import AuthRepository, UserRepository
 from app.schemas.auth import LoginRequest, RegisterRequest
 from app.services.accounts import create_user_with_defaults
@@ -84,13 +84,7 @@ class AuthService:
             )
 
     async def _new_token(self, user_id: uuid.UUID, purpose: str, ttl: timedelta, now: datetime) -> str:
-        await self.auth.invalidate_tokens(user_id, purpose, now)
-        raw = generate_token()
-        self.db.add(
-            AuthToken(user_id=user_id, purpose=purpose, token_hash=hash_token(raw), expires_at=now + ttl)
-        )
-        await self.db.flush()
-        return raw
+        return await self.auth.issue_token(user_id, purpose, ttl, now)
 
     def _issue(
         self, user: User, *, family_id: uuid.UUID | None, client: ClientInfo, now: datetime
@@ -120,6 +114,11 @@ class AuthService:
     def _check_account_state(user: User) -> None:
         if user.status == "suspended":
             raise Forbidden("This account has been suspended. Contact support.", code="account_suspended")
+        if user.status == "pending_deletion":
+            raise Forbidden(
+                "This account is scheduled for deletion. Use the link in the email we sent to cancel it.",
+                code="account_pending_deletion",
+            )
         if user.status != "active":
             raise Forbidden("This account is not available.", code="account_unavailable")
 

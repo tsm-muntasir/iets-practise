@@ -4,7 +4,7 @@ Status: Phase 1 baseline. **None of these commands have been run against a real 
 
 ## Topology
 
-One Ubuntu VM per environment, running Docker Compose: `web` (Nginx: TLS, static SPA, `/api` proxy), `api`, `worker`, `postgres`, `redis`. Database and Redis are on an internal network and publish no ports. Recordings go to external S3-compatible storage (used from Phase 4). Staging and production are separate stacks with separate env files, volumes, credentials, buckets and domains, and should be on separate machines.
+One Ubuntu VM per environment, running Docker Compose: `web` (Nginx: TLS, static SPA, `/api` proxy), `api`, `worker`, `beat` (scheduler), `postgres`, `redis`. Run exactly one `beat`. Database and Redis are on an internal network and publish no ports. Recordings go to external S3-compatible storage (used from Phase 4). Staging and production are separate stacks with separate env files, volumes, credentials, buckets and domains, and should be on separate machines.
 
 ## Local development
 
@@ -27,6 +27,7 @@ Without Docker: run Postgres and Redis yourself, then `cd backend && pip install
    - `APP_ENV=staging|production`, `SERVER_NAME=<host>`, `FRONTEND_URL=https://<host>`, `CORS_ORIGINS=https://<host>`
    - `COOKIE_SECURE=true`, `TRUSTED_PROXY_COUNT=1`, `EMAIL_BACKEND=smtp` and the SMTP settings
    - random values for `SECRET_KEY`, `POSTGRES_PASSWORD`, `REDIS_PASSWORD` (the URLs must contain the same passwords)
+   - `SUPPORT_EMAIL`, the inbox for contact-form messages (leave empty to switch the form off)
    - provider keys when you have them (`OPENAI_API_KEY` and so on). Leave them empty to keep a capability off.
 
    The application refuses to start in staging or production with a weak `SECRET_KEY`, a non-HTTPS `FRONTEND_URL`, `COOKIE_SECURE=false`, the console email backend, a wildcard CORS origin or the dev-fallback providers. Those errors appear in `docker compose logs api`.

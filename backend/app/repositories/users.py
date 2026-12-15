@@ -5,13 +5,14 @@ no unscoped getter that a route could call with a client-supplied ID.
 """
 
 import uuid
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import cast
 
 from sqlalchemy import func, select, update
 from sqlalchemy.engine import CursorResult
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.tokens import generate_token, hash_token
 from app.models.identity import (
     AuditLog,
     AuthSession,
@@ -162,6 +163,28 @@ class AuthRepository:
             .returning(AuthToken.user_id)
         )
         return (await self.db.execute(stmt)).scalar_one_or_none()
+
+    async def issue_token(self, user_id: uuid.UUID, purpose: str, ttl: timedelta, now: datetime) -> str:
+        """Create a single-use token and void older unused ones. The raw value is returned once."""
+        await self.invalidate_tokens(user_id, purpose, now)
+        raw = generate_token()
+        self.db.add(
+            AuthToken(user_id=user_id, purpose=purpose, token_hash=hash_token(raw), expires_at=now + ttl)
+        )
+        await self.db.flush()
+        return raw
+
+    async def revoke_others(
+        self, user_id: uuid.UUID, keep_token_hash: str | None, now: datetime, reason: str
+    ) -> int:
+        stmt = update(AuthSession).where(AuthSession.user_id == user_id, AuthSession.revoked_at.is_(None))
+        if keep_token_hash:
+            stmt = stmt.where(AuthSession.token_hash != keep_token_hash)
+        result = cast(
+            "CursorResult[tuple[()]]",
+            await self.db.execute(stmt.values(revoked_at=now, revoked_reason=reason)),
+        )
+        return result.rowcount or 0
 
     async def peek_token(self, token_hash: str, purpose: str, now: datetime) -> uuid.UUID | None:
         """Read-only check that a token is currently valid. Does not consume it."""

@@ -50,6 +50,13 @@ class Settings(BaseSettings):
     google_client_secret: SecretStr | None = None
     google_redirect_uri: str | None = None
 
+    # Support inbox for the contact form. Leave empty to switch the contact form off.
+    support_email: str | None = None
+    # Days between a deletion request and the permanent deletion. Provisional, pending legal review.
+    deletion_grace_days: int = 14
+    # Payments are not available yet. Pricing pages read this to say so honestly.
+    payments_enabled: bool = False
+
     # Email
     email_backend: Literal["console", "smtp"] = "console"
     email_from: str = "SpeakMaster AI <no-reply@localhost>"
@@ -66,6 +73,9 @@ class Settings(BaseSettings):
     rl_email_flow_ip: tuple[int, int] = (10, 3600)
     rl_email_flow_account: tuple[int, int] = (3, 3600)
     rl_api_user: tuple[int, int] = (300, 60)
+    rl_account_actions: tuple[int, int] = (5, 3600)  # password change, deletion request
+    rl_export_user: tuple[int, int] = (3, 3600)
+    rl_contact_ip: tuple[int, int] = (5, 3600)
 
     # Provider selection (see docs/PROVIDERS.md). "none" disables a capability.
     llm_provider: str = "none"

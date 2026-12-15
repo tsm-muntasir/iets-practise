@@ -34,3 +34,6 @@ coverage/
 
 # Calibration data: audio, ratings and consent are never committed
 /calibration/
+
+# Local verification aid (not part of the product)
+frontend/.local-harness/

@@ -65,6 +65,8 @@ class MeOut(BaseModel):
     id: uuid.UUID
     email: str
     email_verified: bool
+    # False for accounts created with Google only. The UI uses it to decide whether to ask for a password.
+    has_password: bool
     status: str
     roles: list[str]
     profile: ProfileOut

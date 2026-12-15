@@ -25,28 +25,32 @@ Without `TEST_DATABASE_URL`, database tests are **skipped, not passed**, and the
 - `test_google_oauth`: PKCE URL, state is single use, code exchange sends the verifier, consent required for new accounts, unverified Google email refused, Google rejection and outage, account linking rules including pre-hijack protection. Google's endpoints are mocked, so these tests prove our flow and **not** that Google accepts our credentials.
 - `test_database_schema`: models and migrations match (`alembic check`), seed data and its validity against the application schema, case-insensitive unique email, cascade and retention rules on user deletion, check constraints, quota counter constraints, one live subscription per user, price shape, webhook idempotency key.
 
+**Phase 2 backend tests** (`test_account_controls`, `test_public_endpoints`): changing a password ends other sessions and keeps this one, wrong or weak passwords and rate limits, deletion needs confirmation and the right password and then blocks login and the old token, the cancel link works once, the purge job deletes only accounts past their grace period and keeps payment and audit rows without a user reference, housekeeping removes only long-expired rows, the export contains the user's own data and no secrets and nothing about other users, plan resolution with overrides and expired subscriptions, plans are public and show no price until one is added, the contact form (reply-to, header injection, honeypot, validation, rate limit, switched off), and CORS allows only the configured origin.
+
 **Frontend** (Vitest and Testing Library): validation rules, error normalisation, safe redirects, auth message mapping, token manager (single-flight refresh, race retry, session-ended handling, memory-only storage), login and registration pages (validation, focus management, server errors, network errors, consent), route guards, auth context (restore, expiry, sign-out).
 
 ## Observed results
 
-Source: GitHub Actions on pull request #1 (`phase-1-foundation`), all jobs green.
+Source: GitHub Actions on pull request #2 (`phase-2-ui`), all jobs green.
 
 | Suite | Result |
 |---|---|
-| Backend (unit and integration, real PostgreSQL 16) | **150 passed**, line coverage 75 percent |
-| Migrations | Upgrade, downgrade to base, upgrade again, `alembic check` (models match migrations): clean |
-| Backend lint (`ruff check`, `ruff format --check`) and `mypy app` | Clean |
-| Frontend (Vitest, 9 files) | **66 passed** |
-| Frontend `tsc` strict type-check, ESLint, production build | Clean |
-| Container images (backend, web) | Build from hash-pinned lock files |
-| Compose files (development, staging/production) | `docker compose config` valid |
-| Nginx | `nginx -t` passes for both the HTTPS and HTTP-only rendered configurations |
-| Secret scan (gitleaks) | No findings |
-| Dependency audit | `pip-audit` and `npm audit`: no known vulnerabilities |
+| Backend (unit and integration, real PostgreSQL 16) | **175 passed**, line coverage 75 percent |
+| Migrations `0001` to `0003` | Upgrade, downgrade to base, upgrade again, `alembic check`: clean |
+| Backend lint, format and `mypy app` (60 files) | Clean |
+| Frontend (Vitest, 26 files) | **195 passed** |
+| Frontend `tsc` strict, ESLint, production build | Clean |
+| Automated accessibility (axe-core, WCAG 2.1 A and AA rules that work in jsdom) | 11 screens, every onboarding step, a form showing validation errors, the confirm dialog: no violations. A planted unlabelled input is detected, so the check can fail |
+| Container images, Compose files, `nginx -t` | Pass |
+| Secret scan, `pip-audit`, `npm audit` | Clean |
 
-Not covered by CI: Google sign-in against the real Google service (tests mock Google's endpoints), email delivery, a browser run of the screens, the backup and restore scripts, a real deployment, and any AI provider.
+**What the accessibility check does not cover.** jsdom has no layout engine, so axe cannot check colour contrast, focus visibility, zoom and reflow, touch target size, or how a screen reader actually announces the page. These need a real browser and assistive technology. The brand colours were chosen from the design tokens without a contrast audit, and that audit is still to do.
 
-**Defects the first real CI runs found** (all fixed): a test helper missing an argument (33 tests), an unused import and missing Node typings in the frontend build, a control-character regular expression flagged by ESLint, a route-enumeration test that matched no routes, `aiosmtplib` 4.0.2 with three known vulnerabilities, `react-router` 6 with a high-severity open-redirect advisory, and `vite`, `vitest` and `tinypool` advisories in the dev tooling.
+**Not covered by CI:** Google sign-in against the real service, email delivery, a manual browser walk-through, `make deploy` on a server, the backup and restore scripts, and any AI provider.
+
+**Defects the real runs found and that were fixed**
+- Phase 1: a test helper missing an argument (33 tests), TypeScript and ESLint errors, `aiosmtplib` and `react-router` and dev-tooling vulnerabilities.
+- Phase 2: a `beforeEach` that returned the mock, which Vitest runs as a cleanup function (it made one test fail with an unrelated error, and a second test had the same latent fault). An `it.each` typing problem. A heading-order violation on the Features page found by axe (the page jumped from `h1` to `h3`). The change-password endpoint was first placed where the browser would not send the refresh cookie, so the server could not tell which session to keep. I caught that by reasoning before the first run, and moved it under `/auth`.
 
 ## Not yet tested (later phases)
 

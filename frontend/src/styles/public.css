@@ -1,0 +1,139 @@
+.public-shell {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+
+.public-shell > main {
+  flex: 1;
+}
+
+.public-header {
+  background: var(--sm-surface);
+  border-bottom: 1px solid var(--sm-border);
+  position: sticky;
+  top: 0;
+  z-index: 100;
+}
+
+.public-menu {
+  display: none;
+  width: 100%;
+  padding-top: 1rem;
+}
+
+.public-menu.open {
+  display: block;
+}
+
+.public-link {
+  display: block;
+  padding: 0.35rem 0;
+  color: var(--sm-text);
+  text-decoration: none;
+  font-weight: 500;
+}
+
+.public-link:hover,
+.public-link.active {
+  color: var(--sm-indigo);
+}
+
+.public-link.active {
+  text-decoration: underline;
+  text-underline-offset: 6px;
+}
+
+@media (min-width: 992px) {
+  .public-menu,
+  .public-menu.open {
+    display: flex;
+    align-items: center;
+    gap: 2rem;
+    width: auto;
+    padding-top: 0;
+  }
+}
+
+.hero {
+  background: linear-gradient(180deg, #eef0fb 0%, var(--sm-bg) 100%);
+}
+
+.hero-panel {
+  background: var(--sm-navy);
+  color: #fff;
+  border-radius: var(--sm-radius);
+  padding: 1.75rem;
+  box-shadow: var(--sm-shadow);
+}
+
+.hero-panel ul {
+  padding-left: 1.1rem;
+}
+
+.step-number {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: var(--sm-indigo);
+  color: #fff;
+  display: grid;
+  place-items: center;
+  font-weight: 700;
+  margin-bottom: 0.75rem;
+}
+
+.band-section {
+  background: var(--sm-surface);
+  border-top: 1px solid var(--sm-border);
+  border-bottom: 1px solid var(--sm-border);
+}
+
+.page-intro {
+  background: var(--sm-surface);
+  border-bottom: 1px solid var(--sm-border);
+  margin-bottom: 2rem;
+}
+
+.feature-card,
+.plan-card {
+  background: var(--sm-surface);
+  border: 1px solid var(--sm-border);
+  border-radius: var(--sm-radius);
+  padding: 1.25rem;
+}
+
+.plan-card {
+  display: flex;
+  flex-direction: column;
+}
+
+.plan-price {
+  font-family: var(--sm-font-heading);
+  font-size: 1.35rem;
+  font-weight: 800;
+  color: var(--sm-navy);
+  min-height: 2.2rem;
+}
+
+.plan-features {
+  padding-left: 1.1rem;
+  flex: 1;
+}
+
+.plan-features li {
+  margin-bottom: 0.4rem;
+}
+
+.public-footer {
+  background: var(--sm-navy);
+  color: #d7dcea;
+}
+
+.public-footer a {
+  color: #fff;
+}
+
+.legal-section {
+  margin-top: 1.75rem;
+}

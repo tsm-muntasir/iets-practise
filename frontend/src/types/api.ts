@@ -42,6 +42,7 @@ export interface Me {
   id: string
   email: string
   email_verified: boolean
+  has_password: boolean
   status: string
   roles: string[]
   profile: Profile
@@ -76,4 +77,95 @@ export interface ApiErrorBody {
     details?: Record<string, unknown>
     request_id?: string | null
   }
+}
+
+export interface PlanPrice {
+  provider: string
+  kind: 'recurring' | 'prepaid_pass'
+  interval: 'month' | 'year' | null
+  duration_days: number | null
+  currency: string
+  amount_minor: number
+}
+
+export interface Entitlements {
+  speaking_minutes_per_day: number
+  mock_tests_per_month: number
+  report_detail: 'basic' | 'detailed'
+  grammar_vocab_analysis: 'basic' | 'full'
+  pronunciation_lab: boolean
+  analytics_level: 'basic' | 'standard' | 'advanced'
+  study_plan: boolean
+  priority_processing: boolean
+  history_days: number | null
+  vocabulary_notebook_limit: number
+  ai_text_requests_per_day: number
+  max_concurrent_sessions: number
+  monthly_cost_ceiling_usd: number | null
+}
+
+export interface Plan {
+  code: string
+  name: string
+  entitlements: Entitlements
+  prices: PlanPrice[]
+}
+
+export interface PlansResponse {
+  payments_enabled: boolean
+  plans: Plan[]
+}
+
+export interface MyPlan {
+  plan_code: string
+  plan_name: string
+  entitlements: Entitlements
+  source: 'plan' | 'plan+override'
+}
+
+export interface LoginSession {
+  id: string
+  user_agent: string | null
+  ip: string | null
+  created_at: string
+  last_used_at: string
+  current: boolean
+}
+
+export interface DeletionScheduled {
+  scheduled_for: string
+  grace_days: number
+}
+
+export interface OnboardingBody {
+  full_name?: string
+  native_language: string
+  current_level: Level
+  ielts_status: IeltsStatus
+  ielts_module: IeltsModule | null
+  target_band: string | null
+  exam_date: string | null
+  daily_minutes: DailyMinutes
+  goals: Goal[]
+  timezone?: string
+}
+
+export interface ProfilePatch {
+  full_name?: string
+  native_language?: string
+  country?: string
+  timezone?: string
+  current_level?: Level
+  ielts_status?: IeltsStatus
+  ielts_module?: IeltsModule | null
+  target_band?: string | null
+  exam_date?: string | null
+  daily_minutes?: DailyMinutes
+}
+
+export interface PreferencesPatch {
+  accent?: Accent
+  feedback_mode?: 'instant' | 'natural'
+  recording_retention_days?: number
+  email_reminders?: boolean
 }

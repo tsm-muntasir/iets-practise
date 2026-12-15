@@ -2,52 +2,75 @@
 
 Last updated: 2026-12-15
 
-## Phase 1 status: complete, awaiting your review
+## Status
 
-CI is green on pull request #1 (https://github.com/tsm-muntasir/iets-practise/pull/1). Phase 2 has not been started.
+| Phase | Status |
+|---|---|
+| 1 Foundation | **Done and merged** (PR #1) |
+| 2 Public site, onboarding, dashboard, Settings, draft legal documents | **Done, CI green, awaiting your review** (PR #2) |
+| 3 AI foundation | Not started |
 
-| Step | Status | Evidence |
+## Phase 2: what was built
+
+**Public site.** Landing, Features, IELTS preparation, Pricing, About, Contact, and the four legal documents. Every page carries the "AI-generated practice estimate, not an official IELTS score" disclaimer and an independence notice. Features that do not exist yet are labelled "Coming soon", and a test fails the build if any marketing text promises guaranteed results, unlimited AI use, accuracy figures, or calls the scores official. The Pricing page reads limits from the database through `GET /plans`, so it cannot disagree with what the service enforces. It shows "Price to be announced" and a "paid plans are not open yet" notice, because no prices exist and payments are not built.
+
+**Onboarding.** A four-step wizard (about you, IELTS, goals, study time) that collects the nine required data points, validates each step, saves once, and doubles as the "edit your learning plan" screen. New learners are sent there first. Settings stays reachable.
+
+**App shell and dashboard.** Sidebar with the eleven navigation items from the spec (a slide-over menu on small screens), skip link, keyboard-friendly. The dashboard shows only real facts: level, target band, daily goal, exam countdown, goals, and next steps taken from those goals. Sections that depend on practice (estimated band, reports, weaknesses, weekly activity) are honest empty states, with no sample data. Modules not built yet open a page that says so and lists what is coming. Subscription shows your real plan and limits.
+
+**Settings.** Profile and preferences (accent, recording retention, reminders), change password (ends other sessions, emails a notice), confirmation email resend, a list of logged-in devices with log out, a personal data download, and account deletion with a 14-day grace period and an emailed cancel link. Deletion is carried out by an hourly scheduled job that also removes long-expired sessions and tokens.
+
+**Legal.** Terms of Service, Privacy Policy, Cookie Policy and Data Retention Policy are drafted to match what the product actually does, shown with a "Draft, not in force" notice, and keep every fact only the business or a lawyer can supply as a visible `[PLACEHOLDER]`. `docs/legal/README.md` lists them.
+
+**Backend additions.** `GET /plans`, `POST /contact`, `GET /users/me/plan`, `POST /auth/change-password`, `POST /users/me/delete-request`, `POST /auth/cancel-deletion`, `POST /users/me/export`, `has_password` on `/users/me`, a `beat` scheduler service, migration `0003`.
+
+## Test results
+
+| Suite | Result |
+|---|---|
+| Backend | 175 passed, coverage 75 percent, mypy and ruff clean, migrations round-trip |
+| Frontend | 195 passed (26 files), strict type-check, lint and build clean |
+| Accessibility (axe-core, automated) | No violations across 11 screens, every onboarding step, an error state and the dialog |
+| Containers, Nginx, secret scan, dependency audits | Clean |
+
+Details and gaps: [TESTING.md](TESTING.md).
+
+## Not done, and why
+
+- **No manual browser walk-through, no colour-contrast audit, no screen-reader test.** The build environment has no browser, and automated checks cannot cover these. They are needed before launch. The Phase 2 exit criteria asked for keyboard and screen-reader checks. Keyboard behaviour (focus order, dialog focus trap, Escape, tab arrow keys) is covered by tests, but a real assistive-technology pass is not done.
+- **No responsive check at real widths.** The layout uses Bootstrap's grid and a slide-over menu, and its behaviour is tested, but I have not seen it render at phone, tablet and desktop widths.
+- **Account deletion and export do not yet touch recordings.** None exist. The checklist for Phase 4 is in [DATA_CONTROLS.md](DATA_CONTROLS.md).
+- **Google sign-in, real email and a real deployment** are still unverified outside tests.
+- **Legal text is a draft.** It cannot be published until a lawyer completes and reviews it.
+
+## Decisions that came up in this phase
+
+| Decision | What I did | Needs your input |
 |---|---|---|
-| 1a Planning documents, owner decisions | Done | `docs/` |
-| 1b Backend scaffold, models, migrations | Done | 150 backend tests pass on real PostgreSQL. Migrations round-trip and match models |
-| 1c Authentication, profile, onboarding data, RBAC | Done | Integration tests (auth flow, onboarding, RBAC, Google flow with mocked Google, schema) |
-| 1d Frontend scaffold and auth pages | Done | 66 frontend tests, strict type-check, lint and build clean |
-| 1e Docker, Compose, Nginx, CI | Done | Images build, Compose valid, `nginx -t` passes, CI green |
+| Export format | JSON returned directly, because there is little data. Becomes a background ZIP job with recordings | No |
+| Deletion grace period | 14 days, configurable (`DELETION_GRACE_DAYS`), flagged for legal review | Confirm after legal advice |
+| Contact form | Needs `SUPPORT_EMAIL`. Without it the form reports it is unavailable | Which inbox? |
+| Password for Google-only accounts | They have none. Deletion skips the password prompt, and Settings explains how to add one | No |
+| Colour contrast | Brand colours from the design tokens, not audited | Run an audit in a browser |
 
-## What exists
-
-Backend: FastAPI app factory, validated settings (staging and production refuse unsafe configuration), JSON logging with request IDs, consistent errors, security headers, health endpoints (`/health/live`, `/health/ready`). Registration (neutral response whether or not the email exists), email verification, login, rotating refresh tokens with reuse detection, logout, session list and revoke, password reset, Google sign-in (code flow with PKCE), Argon2id, age (16 or older) and terms confirmation stored with timestamps, profile, preferences (accent), onboarding endpoint, roles and permissions with database-checked guards, a CLI for the first admin. 20 tables in two reversible migrations, seeded with the approved Free, Pro and Premium limits. Provider interfaces (LLM, STT, TTS, pronunciation), provider status, retry and circuit breaker, an email service interface with console and SMTP backends, a payment provider interface (contract only), quota arithmetic and entitlement resolution.
-
-Frontend: React, strict TypeScript, Vite, Bootstrap 5 with separate CSS files. Login, registration, email verification, forgot and reset password, Google callback, route guards, an in-memory access token with single-flight refresh, and a minimal signed-in page showing real account data.
-
-Infrastructure: Dockerfiles, Compose for development and for staging and production, Nginx (TLS, CSP, rate limiting), backup and restore scripts, Makefile, hash-pinned Python lock files and `package-lock.json`, `.env.example` covering every setting, CI.
-
-## Not built, by decision
-
-Anything for Phase 2 or later: public pages, onboarding screens, dashboard, Settings (account deletion and data export are designed in [DATA_CONTROLS.md](DATA_CONTROLS.md)), legal documents (Terms and Privacy pages say "not published"), payments and subscriptions behaviour, AI features and scoring, calibration tables (format defined in [calibration/DATASET_FORMAT.md](calibration/DATASET_FORMAT.md)).
-
-## Verified vs not verified
-
-Verified by CI: everything in [TESTING.md](TESTING.md). Not verified: Google sign-in against the real service, real email delivery, a browser walk-through, `make deploy` on a real server, backup and restore scripts, any AI provider, Azure en-GB phoneme support, current model names and prices.
-
-## Risks and notes
-
-1. **Provisional policies awaiting legal review:** minimum age 16, the 14-day deletion grace period, retention periods, consent wording. The Terms and Privacy pages are unpublished placeholders.
-2. **GitHub Actions are pinned to major versions**, not commit SHAs. Pin them in Phase 10.
-3. **Lock files** are regenerated by the "Update lock files" workflow. A commit it pushes does not trigger CI by itself, so push a commit of your own afterwards.
-4. **Node 22.12 or newer** is required by the current frontend tooling.
-5. Coverage is 75 percent, and Google OAuth error paths and the CLI are the main untested areas.
-6. The password policy blocks only a small built-in list of common passwords. A breached-password check is a Phase 10 hardening item.
-
-## Open decisions (none blocks Phase 1)
+## Open decisions (none blocks Phase 3)
 
 | Item | Needed by | Current handling |
 |---|---|---|
-| Yearly and BDT prices | Phase 8 | Prices live in the `plan_prices` table. None is hardcoded |
-| Bangladesh gateway | Phase 8 | `PaymentProvider` interface only. No integration until eligibility and terms are confirmed |
-| Azure TTS for accent-specific reference audio | Phase 6 | TTS interface is extensible. Evaluate later |
-| Email provider and sender domain | First deploy | `EmailSender` interface with console and SMTP backends. Provider and sender are configuration |
-| Hosting and domain | First deploy | Portable Docker Compose. No VM provider or domain assumed |
-| Qualified IELTS instructor for calibration | Phase 4 | Workflow and dataset format ready. Scores stay labelled as practice estimates |
-| Dispute and refund policy, tax and invoicing | Phase 8 | Not decided. Needs an accountant |
-| Legal review of all policies | Before public launch | Required |
+| Yearly and BDT prices | Phase 8 | In the `plan_prices` table. None hardcoded. Pricing page says "to be announced" |
+| Bangladesh gateway | Phase 8 | `PaymentProvider` interface only |
+| Azure TTS for accent-specific reference audio | Phase 6 | TTS interface is extensible |
+| Email provider and sender domain | First deploy | `EmailSender` interface, console and SMTP backends |
+| Support inbox address | First deploy | `SUPPORT_EMAIL` setting |
+| Company legal name, governing law, contact details | Before launch | `[PLACEHOLDER]`s in the legal drafts |
+| VM provider and domain | First deploy | Portable Docker Compose |
+| Qualified IELTS instructor for calibration | Phase 4 | Workflow and dataset format ready |
+| Dispute and refund policy, taxes, invoicing | Phase 8 | Not decided |
+| Legal review of all policies | Before launch | Required |
+
+## Risks
+
+1. Provisional policies awaiting legal review: age 16, 14-day deletion, retention periods.
+2. GitHub Actions are pinned by major version, not commit hash.
+3. A commit pushed by the lock-file workflow does not trigger CI by itself. Push your own commit afterwards.
+4. Coverage is 75 percent. The Google OAuth error paths and the command-line admin tool are the main untested areas.

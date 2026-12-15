@@ -59,6 +59,8 @@ services:
     logging: *logging
   redis:
     logging: *logging
+  beat:
+    logging: *logging
 
 volumes:
   certbot-webroot: {}

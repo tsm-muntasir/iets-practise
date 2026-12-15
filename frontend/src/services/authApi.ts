@@ -1,4 +1,4 @@
-import type { AccessToken, MessageResponse, Me, RegisterBody } from '../types/api'
+import type { AccessToken, LoginSession, MessageResponse, Me, RegisterBody } from '../types/api'
 import { CSRF_HEADERS, http, tokens } from './apiClient'
 
 /** Thin wrappers around the auth endpoints. Errors arrive already normalised as `ApiError`. */
@@ -69,4 +69,25 @@ export async function completeGoogle(code: string, state: string): Promise<void>
 
 export async function fetchMe(): Promise<Me> {
   return (await http.get<Me>('/users/me')).data
+}
+
+export async function changePassword(currentPassword: string, newPassword: string): Promise<MessageResponse> {
+  return (
+    await http.post<MessageResponse>('/auth/change-password', {
+      current_password: currentPassword,
+      new_password: newPassword,
+    })
+  ).data
+}
+
+export async function listSessions(): Promise<LoginSession[]> {
+  return (await http.get<LoginSession[]>('/auth/sessions')).data
+}
+
+export async function revokeSession(id: string): Promise<void> {
+  await http.delete(`/auth/sessions/${id}`)
+}
+
+export async function cancelDeletion(token: string): Promise<MessageResponse> {
+  return (await http.post<MessageResponse>('/auth/cancel-deletion', { token })).data
 }
