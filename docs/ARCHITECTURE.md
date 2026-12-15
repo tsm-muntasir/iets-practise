@@ -1,0 +1,301 @@
+# SpeakMaster AI: Architecture
+
+Status: Proposed v0.1 (Phase 1). Nothing here is implemented yet. Decisions marked **[Decision]** are my defaults and are open to change at the review gate. Provider facts marked **[Verify]** must be re-checked against current vendor documentation before the phase that depends on them.
+
+## 1. System overview
+
+```mermaid
+flowchart LR
+  B[Browser<br/>React + Vite SPA] -- HTTPS REST /api/v1 --> N[Nginx]
+  B -- WSS /api/v1/ws --> N
+  N --> API[FastAPI app<br/>uvicorn workers]
+  API --> PG[(PostgreSQL)]
+  API --> R[(Redis)]
+  API --> S3[(S3-compatible storage<br/>private bucket)]
+  API -- enqueue --> R
+  R --> W[Celery workers]
+  W --> PG
+  W --> S3
+  API --> LLM[LLM provider]
+  API --> STT[STT provider]
+  API --> TTS[TTS provider]
+  API --> PA[Pronunciation<br/>assessment provider]
+  W --> LLM
+  W --> PA
+  API --> PAY[Stripe / BD gateway]
+  PAY -- signed webhooks --> N
+  B -. direct upload/download<br/>signed URL .-> S3
+```
+
+Principles
+1. The browser never holds a permanent provider key. All provider calls go through the backend.
+2. Every AI or audio operation passes through one metered gateway that checks quota first and logs usage after.
+3. The server decides entitlements, exam timing, and ownership. The client only displays them.
+4. Providers sit behind interfaces. Application services never import a vendor SDK.
+5. A feature that depends on an unconfigured provider reports its status and disables itself. It does not return fabricated output. A development fallback is allowed only when labelled in the UI and API response (`"provider": "dev-fallback"`).
+
+## 2. Technology choices
+
+| Layer | Choice | Notes |
+|---|---|---|
+| Frontend | React 18, Vite, React Router, Bootstrap 5, separate CSS files, Recharts, Axios | **[Decision]** JavaScript (JSX) to match the suggested layout. TypeScript is the alternative; switching later is costly, so confirm at review. |
+| State | React Context + `useReducer` for auth and UI; TanStack Query for server state | Query handles caching, loading and error states uniformly. |
+| Backend | Python 3.11, FastAPI, Pydantic v2, SQLAlchemy 2.x (async) with asyncpg, Alembic | **[Decision]** Async end to end because voice sessions hold many concurrent WebSockets and provider calls. |
+| Database | PostgreSQL 16 | Tests run against real Postgres, not SQLite, because we rely on JSONB, enums, partial indexes and constraint behaviour. |
+| Queue | Redis + Celery | Redis is also used for rate limiting, short-lived session state and quota counters. |
+| Storage | S3-compatible (MinIO in dev, S3 or equivalent in prod) | Private bucket, signed URLs, lifecycle rules. |
+| Proxy | Nginx | TLS termination, static SPA, `/api` proxy, WebSocket upgrade, request size limits. |
+| CI/CD | GitHub Actions | Lint, test, build images, migration check, deploy. |
+
+## 3. Backend structure and layering
+
+```
+backend/app/
+  api/v1/        # routers only: parse request, call a service, shape response
+  core/          # config (pydantic-settings), security, logging, errors, db session
+  models/        # SQLAlchemy models
+  schemas/       # Pydantic request/response + AI output schemas
+  services/      # business logic; the only place that orchestrates repos + providers
+  repositories/  # data access; every query for user-owned data takes a user_id
+  ai/            # LLMProvider interface, implementations, prompts, output validation
+  speech/        # STT, TTS, pronunciation assessment interfaces and implementations
+  payments/      # PaymentProvider interface, Stripe, BD gateway
+  tasks/         # Celery tasks
+  middleware/    # request id, access log, rate limit, security headers
+  utils/
+```
+
+Dependency rule: `api -> services -> repositories/providers -> models`. Routers contain no business logic. Services contain no SQL. Repositories contain no HTTP or provider calls.
+
+Ownership enforcement: repositories for user-owned tables expose only methods that require `user_id` (`get_for_user(id, user_id)`). There is no `get(id)` for recordings, transcripts, evaluations, or messages. A missing or foreign row returns 404, not 403, to avoid confirming existence.
+
+## 4. Provider abstraction
+
+Interfaces live in `ai/` and `speech/` as `typing.Protocol` or ABCs. Each returns normalized dataclasses and raises a small common exception set (`ProviderUnavailable`, `ProviderRateLimited`, `ProviderBadRequest`, `ProviderTimeout`). Implementations translate vendor errors.
+
+```python
+class LLMProvider(Protocol):
+    name: str
+    async def complete_json(self, *, system: str, messages: list[Msg], schema: type[BaseModel],
+                            model_tier: Literal["fast", "quality"], max_tokens: int) -> LLMResult[T]: ...
+    def stream_text(self, *, system: str, messages: list[Msg], model_tier: str) -> AsyncIterator[str]: ...
+
+class SpeechToTextProvider(Protocol):
+    capabilities: STTCapabilities   # word_timestamps, streaming, punctuation, language_id
+    async def transcribe(self, audio: AudioInput, *, language_hint: str | None) -> Transcript: ...
+    def stream(self, *, language_hint: str | None) -> StreamingSession: ...
+
+class TextToSpeechProvider(Protocol):
+    async def synthesize(self, text: str, *, voice: str, locale: str) -> AudioOutput: ...
+    def synthesize_stream(self, text: str, *, voice: str, locale: str) -> AsyncIterator[bytes]: ...
+
+class PronunciationAssessmentProvider(Protocol):
+    def capabilities(self, locale: str) -> PronCapabilities  # phoneme_level, stress, prosody, mode(scripted/unscripted)
+    async def assess(self, audio: AudioInput, *, reference_text: str | None, locale: str) -> PronunciationResult: ...
+```
+
+Selection is by configuration (`LLM_PROVIDER=openai`, etc.), resolved by a factory at startup. Provider config can be overridden at runtime by admin only for non-secret settings (model tier mapping, enable/disable); secrets stay in environment or a secret manager.
+
+Initial implementations **[Decision, to confirm]**
+
+| Capability | Initial provider | Why | Alternatives behind the same interface |
+|---|---|---|---|
+| LLM | OpenAI | Strong JSON-schema output, one vendor for dev simplicity | Anthropic, Gemini |
+| STT | Deepgram (streaming, word timestamps) | Low-latency streaming and word-level timing, which the fluency analysis needs **[Verify current model and pricing]** | OpenAI transcription, Google STT |
+| TTS | OpenAI TTS | Same vendor as the LLM, configurable voices **[Verify voice list]** | ElevenLabs, Google TTS, Azure |
+| Pronunciation | Azure Speech Pronunciation Assessment | One of the few managed services with word and phoneme-level acoustic scoring, scripted and unscripted | Self-hosted alignment model (later), SpeechAce-type vendors |
+
+Model IDs are configuration, not code, because vendor model names change. Phase 3 records the exact models chosen and the date verified.
+
+## 5. Metered AI gateway
+
+All provider calls go through `services/ai_gateway.py`:
+
+1. Resolve the user's plan and the feature key (for example `tutor.turn`, `ielts.evaluate`).
+2. Check and atomically reserve quota (Redis counters with Postgres as source of truth; reconciled by a nightly job).
+3. Check the per-user monthly cost ceiling.
+4. Call the provider with timeout and bounded retry (idempotent calls only).
+5. Write `ai_usage_logs` (provider, model, feature, input/output tokens or audio seconds, estimated cost, latency, status, request id).
+6. On failure, release the reservation and return a typed error. The UI shows the reason.
+
+This gives the admin AI-usage and cost views, the circuit breaker, and the data for pricing validation.
+
+## 6. Structured AI outputs
+
+- Every AI call that feeds product logic returns JSON validated against a Pydantic model (`schemas/ai/`).
+- Prompts are files under `ai/prompts/` with a `prompt_id` and `version`. The version is stored with each result.
+- On validation failure: one repair retry (send the validation error back), then fail with `AIOutputInvalid`. Never store unvalidated output.
+- Schema-level quality rules for feedback: each criterion requires at least N evidence items quoting the transcript. A post-validation check confirms each quote actually appears in the transcript (normalised substring match). Items that fail the check are dropped, and if too few remain the evaluation is retried. This is what prevents generic or invented feedback.
+- Transcripts are passed to the LLM inside clearly delimited data blocks, and the system prompt states that transcript content is data, not instructions (prompt-injection defence). Output is never executed or rendered as HTML.
+
+## 7. Scoring methodology (how estimated bands are produced)
+
+This section exists because the product's credibility depends on it.
+
+Signals per criterion
+
+| Criterion | Measured signals (deterministic code) | LLM judgement (rubric-based) |
+|---|---|---|
+| Fluency and Coherence | words per minute, speaking-time ratio, pause count and mean/max pause length from word timestamps, filler rate, self-repetition rate | organisation, linking, idea development |
+| Lexical Resource | type-token ratio on a length-normalised window, repeated-word list, CEFR distribution of vocabulary | precision, collocation, idiom, appropriateness |
+| Grammatical Range and Accuracy | sentence length distribution, clause-complexity heuristics | error list with corrections, range of structures |
+| Pronunciation | **only** acoustic scores from the PronunciationAssessmentProvider | none (the LLM does not score pronunciation) |
+
+Rules
+- Pronunciation band is derived from acoustic assessment output. If no acoustic provider is configured, or it does not support the locale, the pronunciation criterion is `not_assessed`. The overall band is then computed from three criteria and labelled "estimated from 3 of 4 criteria".
+- Provider scores (for example 0-100 accuracy) are mapped to bands by a documented, versioned mapping table. That mapping is an engineering approximation until calibrated against human-rated samples, and the report states this.
+- Transcript-based criteria depend on STT accuracy, and accented speech may be mis-transcribed. The report shows a transcript confidence note when STT word confidence is low, and the learner can correct the transcript and re-run evaluation.
+- Every evaluation row stores `rubric_version`, `scoring_method`, `prompt_version`, `model`, and `signals` (JSON). Analytics only trends scores sharing `rubric_version` and `scoring_method`.
+- Overall band is the mean of available criterion bands rounded to the nearest 0.5, which follows the published convention for IELTS Speaking. Output bands are clamped to 0-9 in 0.5 steps.
+- A calibration set (reference transcripts scored by a qualified human) is a Phase 4 exit item, used to measure LLM-vs-human agreement. Until then, UI copy says "rough estimate".
+
+## 8. Real-time voice pipeline (tutor and exam)
+
+**[Decision]** Backend-mediated WebSocket, not browser-direct provider connections.
+
+```mermaid
+sequenceDiagram
+  participant C as Browser
+  participant A as FastAPI WS
+  participant S as STT stream
+  participant L as LLM stream
+  participant T as TTS stream
+  C->>A: connect /ws/tutor/{session_id}?ticket=... (one-time ticket)
+  C->>A: audio frames (16 kHz PCM or Opus chunks)
+  A->>S: forward frames
+  S-->>A: interim + final transcripts
+  A-->>C: transcript events
+  Note over A: end-of-turn = final transcript + silence window (configurable, default longer for learners)
+  A->>L: history + turn
+  L-->>A: token stream
+  A->>T: sentence-sized chunks
+  T-->>A: audio chunks
+  A-->>C: audio chunks + text events
+  C->>A: barge-in (user starts speaking)
+  A->>T: cancel
+```
+
+Why backend-mediated: it keeps keys server-side, gives us exact usage metering and quota enforcement, writes transcripts and recordings to our database, works with any provider combination, and keeps one code path for the exam and tutor. The cost is latency from an extra hop and our having to run the pipeline. A provider-native realtime API (WebRTC with ephemeral tokens) can be added later as another `VoiceSessionProvider` if measured latency demands it.
+
+Details
+- WebSocket auth: the client requests a one-time ticket (`POST /tutor/sessions/{id}/ticket`, 60 s TTL, stored in Redis, bound to user and session). The WS URL carries the ticket, not the JWT, so tokens never appear in logs.
+- Turn-taking: the tutor waits for a silence window after a final transcript before responding, and the window is a per-level setting, because learners pause more. The client can also send an explicit "I'm done" signal.
+- Latency budget (p50 target, to be measured): STT finalisation 400 ms, LLM first token 700 ms, TTS first audio 400 ms, network 300 ms.
+- Full-session audio is saved server-side as chunks and assembled on session end for storage and later pronunciation assessment.
+- Reconnect: session state lives in Redis and Postgres, so a dropped socket can resume the same session. The exam resumes with the same server-side deadlines.
+- Fallback when the microphone is denied or MediaRecorder is unsupported: a clear message and, for the tutor only, a text input mode. The IELTS exam requires audio for the speaking and pronunciation criteria, so without a microphone the user cannot take the mock test, and the app says so.
+
+## 9. IELTS exam state machine
+
+States: `created -> part1 -> part2_prep -> part2_speaking -> part3 -> processing -> completed | failed | abandoned`.
+
+- The server stores `phase`, `phase_started_at`, `phase_deadline_at`. Transitions are validated server-side (no skipping, no going back).
+- Part 1 and Part 3 questions are produced one at a time. Next-question generation runs after the previous answer's transcript is final. Unasked questions are never serialized to the client.
+- Part 2: server starts the 60 s preparation clock, then the 120 s speaking clock. At the deadline the server finalises the turn even if the client is silent or offline.
+- Anti-repetition: question selection excludes items in the user's `ielts_questions` history and de-duplicates semantically similar generated follow-ups via a normalised comparison plus the LLM's instructions.
+- Completion enqueues a Celery job: assemble full audio, run pronunciation assessment, compute fluency signals, run the LLM evaluation, validate, persist, snapshot progress. The client polls `GET /ielts/tests/{id}/report` (status `processing|ready|failed`).
+- Quota is consumed when the test starts, and refunded automatically if it fails for a provider reason.
+
+## 10. Security architecture
+
+Authentication
+- Argon2id password hashing (`argon2-cffi`) with parameters stored in config and rehash-on-login when parameters change.
+- Access token: JWT, 15 min, kept in memory in the SPA (not localStorage). Refresh token: opaque random value, stored hashed in the DB, rotated on every use with reuse detection (reuse revokes the whole token family), delivered as an `HttpOnly; Secure; SameSite=Lax` cookie scoped to `/api/v1/auth`.
+- CSRF: refresh and logout rely on a cookie, so they require a custom header (`X-Requested-With`) plus an Origin check against the allowlist. Other endpoints use Bearer tokens and are not CSRF-prone.
+- Email verification and password reset use single-use, hashed, expiring tokens. Reset responses never reveal whether an email exists. Resetting a password revokes all sessions.
+- Google OAuth: authorization code flow with PKCE, state validation, verified-email requirement, account linking only on verified email match.
+- Login throttling: per-IP and per-account counters in Redis with progressive delay.
+
+Authorisation
+- RBAC with `roles`, `permissions`, `user_roles`. Admin routes use a router-level dependency `require_permission("admin:...")`. The UI hiding the admin menu is cosmetic only.
+- Tests assert that every route under `/admin` returns 401/403 for anonymous and ordinary users (a test enumerates the OpenAPI routes so new admin routes cannot be forgotten).
+
+Data and uploads
+- Audio upload: size limit (default 25 MB) at Nginx and application level, MIME type allowlist plus magic-byte sniffing, duration limit, no filesystem paths from user input, random object keys (`users/{uuid}/recordings/{uuid}`), private bucket, signed URLs valid for 10 minutes and issued only after an ownership check.
+- Secrets: environment variables or a secret manager only. `.env` is git-ignored. `.env.example` has no real values. A CI secret scan (gitleaks) is part of the pipeline.
+- Headers: HSTS, `X-Content-Type-Options`, frame denial, a restrictive CSP (the SPA is served same-origin, and `connect-src` lists only our API and storage hosts).
+- Rate limiting: Redis token buckets per user and per IP, with stricter limits on auth, AI and upload endpoints.
+- Webhooks: signature verification on the raw body, timestamp tolerance, idempotency table keyed by provider event ID, and handlers that are safe to replay.
+- Audit log: auth events, admin actions, subscription changes, data deletions, role changes. Append-only at the application level.
+
+Privacy
+- Per-user deletion of recordings, transcripts, and the full account, with storage objects removed by a background job. Retention setting per user and a scheduled purge task. No training use of user data.
+
+## 11. Payments
+
+```python
+class PaymentProvider(Protocol):
+    async def create_checkout(self, user, plan, *, success_url, cancel_url) -> CheckoutSession: ...
+    async def cancel_subscription(self, subscription) -> None: ...
+    async def create_portal_session(self, user) -> str: ...
+    def verify_and_parse_webhook(self, headers, raw_body) -> PaymentEvent: ...   # raises on bad signature
+```
+
+- Stripe is the first implementation (Checkout plus Billing Portal, subscriptions, invoices).
+- The Bangladesh gateway is chosen in Phase 8 after checking which candidates (for example SSLCommerz or bKash) support recurring billing, since many local gateways do one-off payments only. If recurring is unsupported, local payments are sold as prepaid fixed-term passes (30 or 90 days) that map to the same `subscriptions` model. This is a product decision to confirm.
+- Entitlements derive only from `subscriptions.status` and `current_period_end`, which change only in webhook handlers. The success redirect page polls the server and never grants access itself.
+- Failed payment: status `past_due`, grace period (default 5 days), reminder notifications, then downgrade to Free. Data is retained.
+
+## 12. Background jobs (Celery)
+
+| Queue | Tasks |
+|---|---|
+| `default` | emails, notifications, achievement checks |
+| `audio` | audio assembly, transcoding, pronunciation assessment |
+| `reports` | exam and tutor evaluation, study plan generation |
+| `priority` | same task types for Premium users |
+| `beat` (scheduled) | retention purge, daily challenge generation, analytics snapshots, quota reconciliation, subscription expiry sweep, practice reminders |
+
+Tasks are idempotent and keyed by entity ID, retried with backoff, with dead-letter logging. Task status is stored on the entity (`processing|ready|failed`), not inferred from the broker.
+
+## 13. Frontend architecture
+
+```
+frontend/src/
+  components/    # reusable UI: Button, FormField, Modal, Toast, Spinner, EmptyState, ErrorState, ConfirmDialog, Chart wrappers
+  layouts/       # PublicLayout, AppLayout (sidebar), AdminLayout
+  pages/         # thin route components for public pages
+  features/<x>/  # pages, components, hooks, api for each module
+  services/      # apiClient (Axios instance, auth refresh interceptor, error normalisation)
+  context/       # AuthContext, ToastContext
+  hooks/         # useRecorder, useCountdown (server-time offset aware), useMediaPermission
+  styles/        # tokens.css (design variables), base.css, per-component CSS files
+  utils/
+```
+
+- Routing: public routes, an authenticated `AppLayout` tree, and a lazy-loaded admin tree guarded by role (UI guard only).
+- API client: one Axios instance, base URL from `VITE_API_BASE_URL`, automatic single-flight token refresh on 401, normalized error object `{code, message, details, requestId}`.
+- Bootstrap 5 is the base. Brand tokens (navy, indigo, teal) are overridden through CSS variables in `styles/tokens.css`. Fonts: Inter for body, Manrope for headings. No Tailwind.
+- Audio: `MediaRecorder` for capture, with a feature check and typed error states (`denied`, `no_device`, `unsupported`, `interrupted`). Streaming sessions use an `AudioWorklet` to send PCM frames.
+- Timers show server time: the client calls a time-sync endpoint and corrects for offset. At zero the client waits for the server's phase event instead of deciding by itself.
+- Every data view implements loading, empty, and error states through shared components.
+
+## 14. API conventions
+
+- Prefix `/api/v1`. JSON. Snake_case fields.
+- Errors: `{"error": {"code": "quota_exceeded", "message": "...", "details": {...}, "request_id": "..."}}` with correct status codes (400 validation, 401, 403, 404, 409, 422, 429, 402 for plan-required, 5xx).
+- Pagination: `?page=1&page_size=20` returning `{items, total, page, page_size}`. Cursor pagination for history lists that can grow large.
+- Idempotency: `Idempotency-Key` header supported on checkout and test start.
+- OpenAPI is generated by FastAPI. `docs/API.md` is maintained from it.
+- Webhooks live under `/api/v1/webhooks/{provider}` and are exempt from auth but require a valid signature.
+
+## 15. Deployment
+
+- Images: `backend` (API and Celery share one image with different commands), `frontend` (multi-stage build, static assets served by Nginx).
+- Compose services: `postgres`, `redis`, `minio` (dev), `api`, `worker`, `beat`, `nginx`, `frontend` (dev only).
+- Environments: `development`, `staging`, `production`, chosen with `APP_ENV`. Settings are validated at startup. Production refuses to boot with the default secret, with debug enabled, or with dev-fallback providers enabled.
+- Migrations: Alembic run as a separate one-shot step before the new API version starts. CI checks that the model metadata matches the migration head (no drift).
+- Observability: JSON logs with `request_id` and `user_id` (no PII beyond ID), `/health/live` and `/health/ready` (checks DB, Redis, storage), Prometheus-format metrics endpoint (restricted at Nginx), Sentry-compatible error reporting enabled by DSN. Metrics: request latency, AI latency per provider, token and audio-second usage, queue depth, webhook failures.
+- Backups: nightly `pg_dump` to separate storage with 30-day retention, plus a documented, tested restore procedure. Object storage versioning for recordings is off by default (privacy), and on for exports.
+- Cloud target is unspecified. The Compose and Nginx setup runs on any VM. A managed-container deployment (ECS, Cloud Run, Fly) is a documented alternative decided at Phase 10.
+
+## 16. Key trade-offs
+
+| Decision | Chosen | Rejected | Reason |
+|---|---|---|---|
+| Voice transport | Backend WebSocket | Browser-to-provider WebRTC | Metering, quota, persistence, provider portability. Costs some latency. |
+| Admin app | Same SPA, separate layout | Separate repo/app | One toolchain, shared components. Security is enforced on the API. |
+| Pronunciation score | Dedicated acoustic provider | LLM or STT-confidence | Requirement, and the only defensible method. |
+| Quota store | Redis counters, Postgres truth | Postgres only | Speed on hot paths, with reconciliation for accuracy. |
+| Scores in analytics | Trend only comparable versions | Single continuous line | Prevents false improvement claims. |
+| Async ORM | SQLAlchemy async | Sync with threadpool | Many concurrent long-lived connections. More care needed in tests and migrations. |
