@@ -19,9 +19,13 @@ Last updated: 2026-12-15
 - Wrote `docs/PRD.md`, `docs/ARCHITECTURE.md`, `docs/DATABASE.md`, `docs/DEVELOPMENT_ROADMAP.md`.
 - Web check on Azure pronunciation assessment: phoneme and prosody support is documented for en-US. en-GB coverage could not be confirmed from the official page (403 from the sandbox). Treated as unverified.
 
+## Environment limits found
+
+- `docker ps` fails here (container runtime storage is on a read-only filesystem). I can write Dockerfiles and Compose files in this sandbox but cannot run them. Exit criterion "`docker compose up` works" must be verified by the CI pipeline or on your machine.
+- Backend tests need a real PostgreSQL. Plan: install a Postgres binary in user space for the sandbox (to be tried in step 1b), with CI using a Postgres service container. If that fails, I will tell you rather than fall back to SQLite, which would hide real bugs.
+
 ## Not yet verified
 
-- Whether Docker can run containers in this sandbox (only the CLI version was checked).
 - Current model IDs, pricing, and rate limits for every AI provider.
 - en-GB phoneme-level pronunciation assessment.
 - Recurring-billing support in Bangladesh payment gateways.
