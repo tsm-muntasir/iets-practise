@@ -216,34 +216,73 @@ def answer(state: ExamState, turn_seq: int, now: datetime, cfg: ExamConfig) -> E
     return _after_answer_or_skip(state, now, cfg, TurnStatus.ANSWERED)
 
 
+@dataclass(frozen=True)
+class Step:
+    """One automatic transition. `finished` is the turn that ended in this step, if any."""
+
+    state: ExamState
+    finished: Turn | None = None
+    finished_status: TurnStatus | None = None
+
+
+def settle_steps(state: ExamState, now: datetime, cfg: ExamConfig) -> list[Step]:
+    """Every deadline that has passed, as the ordered transitions that follow from it.
+
+    A long gap can cross several deadlines (a learner who closed the tab skips many questions), and each
+    skipped question must be recorded, so the steps are returned and not only the final state.
+    """
+    steps: list[Step] = []
+    for _ in range(64):  # a bound, not an expected count: a whole test has about 15 steps
+        if state.phase in TERMINAL or state.phase is Phase.PROCESSING or state.phase is Phase.CREATED:
+            break
+        turn = state.current_turn
+        if now - state.last_activity_at > timedelta(minutes=cfg.idle_abandon_minutes):
+            state = replace(
+                state, phase=Phase.ABANDONED, phase_deadline_at=None, current_turn=None, events=("abandoned",)
+            )
+            open_turn = turn if turn is not None and turn.status is TurnStatus.ASKED else None
+            steps.append(Step(state, open_turn, TurnStatus.SKIPPED if open_turn else None))
+            break
+        if state.phase is Phase.PART2_PREP:
+            if state.phase_deadline_at is not None and now >= state.phase_deadline_at:
+                # Preparation ended on its own, so the speaking clock starts when it ended.
+                state = begin_speaking(state, state.phase_deadline_at, cfg, by_learner=False)
+                steps.append(Step(state))
+                continue
+            break
+        if turn is not None and turn.status is TurnStatus.ASKED and now > turn.accept_until:
+            state = _after_answer_or_skip(state, turn.accept_until, cfg, TurnStatus.SKIPPED)
+            steps.append(Step(state, turn, TurnStatus.SKIPPED))
+            continue
+        break
+    return steps
+
+
 def settle(state: ExamState, now: datetime, cfg: ExamConfig) -> ExamState:
     """Apply every deadline that has passed, and return the state as it should be right now.
 
     Safe to call at any time and any number of times. This is what makes the timer server-authoritative:
     a client that goes silent, closes the tab or edits its clock still gets the test moved on.
-    A long gap can cross several deadlines, so this loops. It always terminates because each step
-    either advances the test or reaches a state with no due deadline.
     """
-    for _ in range(64):  # a bound, not an expected count: a whole test has about 15 steps
-        if state.phase in TERMINAL or state.phase is Phase.PROCESSING or state.phase is Phase.CREATED:
-            return state
-        if now - state.last_activity_at > timedelta(minutes=cfg.idle_abandon_minutes):
-            return replace(
-                state, phase=Phase.ABANDONED, phase_deadline_at=None, current_turn=None, events=("abandoned",)
-            )
-        if state.phase is Phase.PART2_PREP:
-            if state.phase_deadline_at is not None and now >= state.phase_deadline_at:
-                state = begin_speaking(
-                    state, state.phase_deadline_at, cfg, by_learner=False
-                )  # prep ended on its own
-                continue
-            return state
-        turn = state.current_turn
-        if turn is not None and turn.status is TurnStatus.ASKED and now > turn.accept_until:
-            state = _after_answer_or_skip(state, turn.accept_until, cfg, TurnStatus.SKIPPED)
-            continue
-        return state
-    return state
+    steps = settle_steps(state, now, cfg)
+    return steps[-1].state if steps else state
+
+
+def abandon(state: ExamState, now: datetime) -> Step:
+    """The learner leaves the test. There is no score, and the allowance is not given back."""
+    if state.phase in TERMINAL or state.phase is Phase.PROCESSING:
+        raise ExamError("test_finished", "This test has already finished.")
+    turn = state.current_turn
+    open_turn = turn if turn is not None and turn.status is TurnStatus.ASKED else None
+    ended = replace(
+        state,
+        phase=Phase.ABANDONED,
+        phase_started_at=now,
+        phase_deadline_at=None,
+        current_turn=None,
+        events=("abandoned",),
+    )
+    return Step(ended, open_turn, TurnStatus.SKIPPED if open_turn else None)
 
 
 def seconds_left(state: ExamState, now: datetime) -> int | None:

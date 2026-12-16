@@ -96,6 +96,18 @@ class Settings(BaseSettings):
     ai_max_retries: int = 2
     ai_timeout_seconds: float = 30.0
 
+    # Recording storage (see docs/DEPLOYMENT.md). "local" keeps files on a mounted volume of this machine,
+    # which needs backups and suits one server. "s3" works with Amazon S3 or any S3-compatible service.
+    storage_backend: Literal["local", "s3"] = "local"
+    storage_local_dir: str = "./.storage"
+    s3_bucket: str | None = None
+    s3_region: str | None = None
+    s3_endpoint_url: str | None = None
+    s3_access_key_id: SecretStr | None = None
+    s3_secret_access_key: SecretStr | None = None
+    # Largest audio upload accepted for one answer. A 2 minute browser recording is well under 2 MB.
+    max_audio_bytes: int = 25_000_000
+
     @field_validator("cors_origins", mode="before")
     @classmethod
     def _parse_origins(cls, value: object) -> object:

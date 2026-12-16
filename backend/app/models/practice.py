@@ -182,6 +182,13 @@ class IeltsMockTest(Base):
         CheckConstraint(in_list("report_status", REPORT_STATUSES), name="report_status_valid"),
         Index("ix_ielts_mock_tests_user_id_started_at", "user_id", "started_at"),
         Index("ix_ielts_mock_tests_phase_last_activity_at", "phase", "last_activity_at"),
+        # One test at a time per learner, enforced by the database so two quick requests cannot make two.
+        Index(
+            "uq_ielts_mock_tests_one_active_per_user",
+            "user_id",
+            unique=True,
+            postgresql_where=text("phase IN ('created', 'part1', 'part2_prep', 'part2_speaking', 'part3')"),
+        ),
     )
 
     id: Mapped[uuid.UUID] = uuid_pk()
@@ -206,6 +213,8 @@ class IeltsMockTest(Base):
     )  # the exam rules in force for this test
     report_status: Mapped[str] = mapped_column(String(12), nullable=False, server_default="pending")
     report_error: Mapped[str | None] = mapped_column(String(60))
+    report_updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    report_attempts: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
     quota_charged: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("false"))
     started_at: Mapped[datetime] = created_at_col()
     completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

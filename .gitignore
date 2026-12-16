@@ -26,6 +26,7 @@ coverage/
 .DS_Store
 
 # Local data
+.storage/
 *.sqlite3
 /data/
 /backups/

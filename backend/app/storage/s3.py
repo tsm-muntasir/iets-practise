@@ -7,9 +7,12 @@ has checked ownership.
 """
 
 import asyncio
-from typing import Any
+from collections.abc import Callable
+from typing import Any, TypeVar
 
 from app.storage.interfaces import StorageError
+
+T = TypeVar("T")
 
 
 class S3Storage:
@@ -50,7 +53,7 @@ class S3Storage:
         return await self._run(call, "sign")
 
     @staticmethod
-    async def _run(call: Any, action: str) -> Any:
+    async def _run(call: Callable[[], T], action: str) -> T:
         try:
             return await asyncio.to_thread(call)
         except Exception as exc:  # boto3 raises many types. All become one that callers handle.

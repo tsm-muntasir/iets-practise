@@ -6,10 +6,12 @@ Design notes (see docs/DATA_CONTROLS.md)
   to everything the user owns. Payments and audit rows survive without a user reference.
 - Sensitive actions re-check the password when the account has one. Accounts created with Google
   only have no password, and for them the short-lived access token is the proof of identity.
-- The export is returned directly as JSON because Phase 2 data is small. When recordings exist
-  (Phase 4) it becomes a background job that produces a ZIP in private storage.
+- The export is returned directly as JSON. It includes mock test transcripts and reports but not the audio
+  files. Adding the audio means a background job that produces a ZIP in private storage.
 """
 
+import logging
+import uuid
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -24,6 +26,8 @@ from app.core.rate_limit import RateLimiter
 from app.core.security import hash_password, verify_password
 from app.core.tokens import hash_token
 from app.models.identity import AuditLog, AuthSession, AuthToken, OAuthAccount, User
+from app.models.practice import IeltsMockTest, IeltsTestTurn, SpeakingEvaluation, SpeakingRecording
+from app.models.practice import Transcript as TranscriptRow
 from app.repositories.users import AuthRepository, UserRepository
 from app.services.auth_service import ClientInfo
 from app.services.email import (
@@ -31,7 +35,9 @@ from app.services.email import (
     deletion_requested_email,
     password_changed_email,
 )
+from app.storage.interfaces import ObjectStorage, StorageError
 
+log = logging.getLogger(__name__)
 EXPORT_FORMAT_VERSION = 1
 EXPIRED_SESSION_RETENTION = timedelta(days=30)
 USED_TOKEN_RETENTION = timedelta(days=7)
@@ -157,6 +163,62 @@ class AccountService:
         await self.db.commit()
 
     # ---- export --------------------------------------------------------------------------------
+    async def _export_mock_tests(
+        self, user_id: uuid.UUID, iso: Callable[[datetime | None], str | None]
+    ) -> list[dict[str, Any]]:
+        tests = (
+            (
+                await self.db.execute(
+                    select(IeltsMockTest)
+                    .where(IeltsMockTest.user_id == user_id)
+                    .order_by(IeltsMockTest.started_at)
+                    .limit(1000)
+                )
+            )
+            .scalars()
+            .all()
+        )
+        out: list[dict[str, Any]] = []
+        for test in tests:
+            turns = (
+                await self.db.execute(
+                    select(IeltsTestTurn, TranscriptRow.text)
+                    .outerjoin(TranscriptRow, TranscriptRow.id == IeltsTestTurn.transcript_id)
+                    .where(IeltsTestTurn.test_id == test.id)
+                    .order_by(IeltsTestTurn.seq)
+                )
+            ).all()
+            evaluation = (
+                await self.db.execute(select(SpeakingEvaluation).where(SpeakingEvaluation.test_id == test.id))
+            ).scalar_one_or_none()
+            out.append(
+                {
+                    "id": str(test.id),
+                    "started_at": iso(test.started_at),
+                    "phase": test.phase,
+                    "module": test.module,
+                    "accent": test.accent,
+                    "part2_notes": test.prep_notes,
+                    "questions_and_answers": [
+                        {"part": t.part, "question": t.question_text, "status": t.status, "transcript": text}
+                        for t, text in turns
+                    ],
+                    "evaluation": None
+                    if evaluation is None
+                    else {
+                        "overall_band": str(evaluation.overall_band)
+                        if evaluation.overall_band is not None
+                        else None,
+                        "overall_basis": evaluation.overall_basis,
+                        "is_estimate": evaluation.is_estimate,
+                        "rubric_version": evaluation.rubric_version,
+                        "scoring_method": evaluation.scoring_method,
+                        "report": evaluation.report,
+                    },
+                }
+            )
+        return out
+
     async def export_data(self, user: User, client: ClientInfo) -> dict[str, Any]:
         await self._limit(f"export:{user.id}", self.s.rl_export_user)
         profile = await self.users.get_profile(user.id)
@@ -237,21 +299,24 @@ class AccountService:
                 for x in sessions
             ],
             "activity_log": [{"at": iso(a.created_at), "action": a.action, "ip": a.ip} for a in audit],
+            "ielts_mock_tests": await self._export_mock_tests(user.id, iso),
             "not_included_yet": [
-                "recordings, transcripts, evaluations, vocabulary and progress (not built yet)",
+                "the audio files of your recordings (transcripts and scores are included)",
+                "vocabulary and progress (not built yet)",
                 "payment records (not available yet)",
             ],
         }
 
 
-async def purge_due_deletions(db: AsyncSession, now: datetime) -> int:
+async def purge_due_deletions(db: AsyncSession, now: datetime, storage: ObjectStorage | None = None) -> int:
     """Permanently delete accounts whose grace period has ended. Returns how many were deleted.
+
+    The user's recording files are removed from storage first. If any file cannot be removed, or there
+    are files and no storage is configured, that account is left alone and tried again on the next run:
+    deleting the row first would leave the files behind with no owner to find them.
 
     Deleting the user row cascades to everything the user owns. Payments, subscriptions and audit
     rows keep existing without a user reference (ON DELETE SET NULL).
-
-    Phase 4 checklist: before the delete, remove the user's recording objects from storage, and
-    retry until that succeeds. Deleting the row first would orphan the files.
     """
     due = (
         (
@@ -262,12 +327,35 @@ async def purge_due_deletions(db: AsyncSession, now: datetime) -> int:
         .scalars()
         .all()
     )
+    deleted = 0
     for user_id in due:
+        keys = (
+            (
+                await db.execute(
+                    select(SpeakingRecording.storage_key).where(
+                        SpeakingRecording.user_id == user_id, SpeakingRecording.storage_key.is_not(None)
+                    )
+                )
+            )
+            .scalars()
+            .all()
+        )
+        if keys and storage is None:
+            log.error("cannot delete account: it has recordings and no storage is configured")
+            continue
+        try:
+            for key in keys:
+                assert storage is not None and key is not None
+                await storage.delete(key)
+        except StorageError:
+            log.exception("could not delete a recording file, the account will be tried again")
+            continue
         await db.execute(delete(User).where(User.id == user_id))
         # The user ID is a random identifier, not personal data once the account is gone.
         db.add(AuditLog(action="account.deleted", entity_type="user", entity_id=str(user_id), meta={}))
-    await db.commit()
-    return len(due)
+        await db.commit()  # one account at a time, so one failure cannot undo the others
+        deleted += 1
+    return deleted
 
 
 async def purge_expired_auth_rows(db: AsyncSession, now: datetime) -> dict[str, int]:

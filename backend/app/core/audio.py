@@ -6,6 +6,7 @@ The client's filename and claimed duration are never trusted.
 """
 
 import json
+import re
 import struct
 
 # Browsers record to WebM (Chrome, Firefox, Edge) or MP4 (Safari). WAV, MP3 and Ogg are also accepted.
@@ -87,3 +88,20 @@ def parse_ffprobe_duration(output: str) -> int | None:
     if seconds != seconds or seconds < 0 or seconds == float("inf"):  # NaN and infinity
         return None
     return int(round(seconds * 1000))
+
+
+_OUT_TIME = re.compile(r"^out_time=(\d+):(\d{2}):(\d{2})\.(\d+)\s*$", re.MULTILINE)
+
+
+def parse_ffmpeg_progress_time(output: str) -> int | None:
+    """Duration in milliseconds from the last `out_time=` line of `ffmpeg -progress` output.
+
+    Browser recordings (MediaRecorder WebM) often have no duration in their header, so the file is
+    decoded to nowhere and the time reached is read instead.
+    """
+    matches = _OUT_TIME.findall(output)
+    if not matches:
+        return None
+    hours, minutes, seconds, fraction = matches[-1]
+    millis = int(fraction[:3].ljust(3, "0"))
+    return ((int(hours) * 60 + int(minutes)) * 60 + int(seconds)) * 1000 + millis

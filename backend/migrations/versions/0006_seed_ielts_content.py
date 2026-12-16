@@ -8,6 +8,7 @@ Revision ID: 0006_seed_ielts_content
 Revises: 0005_ielts_exam
 Create Date: 2026-12-15
 """
+
 import uuid
 from collections.abc import Sequence
 
@@ -235,26 +236,59 @@ def _key(text: str) -> str:
 def upgrade() -> None:
     questions = sa.table(
         "ielts_questions",
-        sa.column("id", sa.Uuid(as_uuid=True)), sa.column("part", sa.Integer), sa.column("topic", sa.String),
-        sa.column("text", sa.String), sa.column("text_key", sa.String), sa.column("difficulty", sa.Integer),
+        sa.column("id", sa.Uuid(as_uuid=True)),
+        sa.column("part", sa.Integer),
+        sa.column("topic", sa.String),
+        sa.column("text", sa.String),
+        sa.column("text_key", sa.String),
+        sa.column("difficulty", sa.Integer),
     )
     cards = sa.table(
         "cue_cards",
-        sa.column("id", sa.Uuid(as_uuid=True)), sa.column("topic", sa.String), sa.column("prompt", sa.String),
-        sa.column("bullet_points", pg.JSONB), sa.column("closing_prompt", sa.String), sa.column("difficulty", sa.Integer),
+        sa.column("id", sa.Uuid(as_uuid=True)),
+        sa.column("topic", sa.String),
+        sa.column("prompt", sa.String),
+        sa.column("bullet_points", pg.JSONB),
+        sa.column("closing_prompt", sa.String),
+        sa.column("difficulty", sa.Integer),
     )
-    links = sa.table("cue_card_questions", sa.column("cue_card_id", sa.Uuid(as_uuid=True)), sa.column("question_id", sa.Uuid(as_uuid=True)), sa.column("position", sa.Integer))
+    links = sa.table(
+        "cue_card_questions",
+        sa.column("cue_card_id", sa.Uuid(as_uuid=True)),
+        sa.column("question_id", sa.Uuid(as_uuid=True)),
+        sa.column("position", sa.Integer),
+    )
 
     q_rows, c_rows, l_rows = [], [], []
     for topic, items in PART1.items():
         for text in items:
-            q_rows.append({"id": uuid.uuid4(), "part": 1, "topic": topic, "text": text, "text_key": _key(text), "difficulty": 2})
+            q_rows.append(
+                {
+                    "id": uuid.uuid4(),
+                    "part": 1,
+                    "topic": topic,
+                    "text": text,
+                    "text_key": _key(text),
+                    "difficulty": 2,
+                }
+            )
     for topic, prompt, bullets, closing, part3 in CARDS:
         card_id = uuid.uuid4()
-        c_rows.append({"id": card_id, "topic": topic, "prompt": prompt, "bullet_points": bullets, "closing_prompt": closing, "difficulty": 2})
+        c_rows.append(
+            {
+                "id": card_id,
+                "topic": topic,
+                "prompt": prompt,
+                "bullet_points": bullets,
+                "closing_prompt": closing,
+                "difficulty": 2,
+            }
+        )
         for position, text in enumerate(part3):
             qid = uuid.uuid4()
-            q_rows.append({"id": qid, "part": 3, "topic": topic, "text": text, "text_key": _key(text), "difficulty": 3})
+            q_rows.append(
+                {"id": qid, "part": 3, "topic": topic, "text": text, "text_key": _key(text), "difficulty": 3}
+            )
             l_rows.append({"cue_card_id": card_id, "question_id": qid, "position": position})
     op.bulk_insert(questions, q_rows)
     op.bulk_insert(cards, c_rows)

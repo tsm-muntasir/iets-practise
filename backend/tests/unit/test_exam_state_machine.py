@@ -8,11 +8,13 @@ from app.core.exam import (
     ExamState,
     Phase,
     TurnStatus,
+    abandon,
     answer,
     begin_speaking,
     progress,
     seconds_left,
     settle,
+    settle_steps,
     start,
 )
 
@@ -230,3 +232,47 @@ def test_configuration_changes_the_test_shape():
     s = answer(s, 3, at(20), small)
     s = answer(s, 4, at(30), small)
     assert s.phase is Phase.PROCESSING
+
+
+# ---- steps and leaving ---------------------------------------------------------------------------
+def test_settle_steps_lists_every_skipped_question_in_order():
+    s = start(T0, CFG)
+    steps = settle_steps(s, at(60 + 15 + 1 + 60 + 15 + 1), CFG)  # two questions run out
+    skipped = [(st.finished.seq, st.finished_status) for st in steps if st.finished]
+    assert skipped[:2] == [(1, TurnStatus.SKIPPED), (2, TurnStatus.SKIPPED)]
+    assert steps[-1].state == settle(s, at(60 + 15 + 1 + 60 + 15 + 1), CFG)
+
+
+def test_settle_steps_is_empty_when_nothing_is_due():
+    assert settle_steps(start(T0, CFG), at(10), CFG) == []
+
+
+def test_settle_steps_reports_the_open_question_when_the_learner_went_idle():
+    s = start(T0, CFG)
+    steps = settle_steps(s, at(60 * 60), CFG)
+    assert steps[-1].state.phase is Phase.ABANDONED
+    assert all(st.state.phase is not Phase.COMPLETED for st in steps)
+    # every question that was asked has exactly one ending
+    ended = [st.finished.seq for st in steps if st.finished]
+    assert len(ended) == len(set(ended))
+
+
+def test_leaving_abandons_the_test_and_closes_the_open_question():
+    s = start(T0, CFG)
+    step = abandon(s, at(30))
+    assert step.state.phase is Phase.ABANDONED and step.state.current_turn is None
+    assert step.finished is not None and step.finished.seq == 1 and step.finished_status is TurnStatus.SKIPPED
+
+
+def test_leaving_during_preparation_has_no_open_question():
+    s, t = play_part1(start(T0, CFG), 0)
+    assert s.phase is Phase.PART2_PREP
+    step = abandon(s, at(t + 5))
+    assert step.state.phase is Phase.ABANDONED and step.finished is None
+
+
+def test_a_finished_test_cannot_be_abandoned():
+    s = abandon(start(T0, CFG), at(1)).state
+    with pytest.raises(ExamError) as err:
+        abandon(s, at(2))
+    assert err.value.code == "test_finished"

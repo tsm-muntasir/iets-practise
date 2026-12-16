@@ -6,6 +6,7 @@ import pytest
 from app.core.audio import (
     base_type,
     check_declared_type,
+    parse_ffmpeg_progress_time,
     parse_ffprobe_duration,
     sniff_container,
     wav_duration_ms,
@@ -280,3 +281,18 @@ def test_ffprobe_output_is_parsed_defensively():
         json.dumps({"format": {"duration": "inf"}}),
     ):
         assert parse_ffprobe_duration(bad) is None
+
+
+# ---- ffmpeg progress ---------------------------------------------------------------------------
+def test_ffmpeg_progress_uses_the_last_reported_time():
+    out = "frame=0\nout_time_us=1000000\nout_time=00:00:01.000000\nprogress=continue\nout_time=00:01:02.345678\nprogress=end\n"
+    assert parse_ffmpeg_progress_time(out) == 62_345
+
+
+def test_ffmpeg_progress_without_a_usable_time_is_none():
+    assert parse_ffmpeg_progress_time("out_time=N/A\nprogress=end\n") is None
+    assert parse_ffmpeg_progress_time("") is None
+
+
+def test_ffmpeg_progress_handles_hours_and_short_fractions():
+    assert parse_ffmpeg_progress_time("out_time=01:00:00.5\n") == 3_600_500
