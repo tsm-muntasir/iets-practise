@@ -6,9 +6,9 @@ All AI band scores are **AI-generated practice estimates, not official IELTS sco
 
 ## Status
 
-Phases 1 to 3 are done and CI is green: 291 backend tests on real PostgreSQL, 205 frontend tests (including automated accessibility checks), type-checks, lint, builds, migration round-trip, container builds, `nginx -t`, secret scan and dependency audits.
+Phases 1 to 4 are built and CI is green: 449 backend tests on real PostgreSQL, 249 frontend tests (including automated accessibility checks), type-checks, lint, builds, migration round-trip, container builds, `nginx -t`, secret scan and dependency audits. Phase 4 is awaiting review.
 
-What exists: the public site, accounts (email or Google), the set-up wizard, a dashboard built from the learner's plan, Settings (including data download and account deletion), and the AI foundation: a language-model gateway with quotas, usage and cost tracking, and admin tools. **No AI feature is built on it yet, and the practice features (IELTS mock test, tutor, pronunciation, grammar, vocabulary) are not built.** No call has been made to a real AI provider. The legal pages are unreviewed drafts. See [docs/DEVELOPMENT_PROGRESS.md](docs/DEVELOPMENT_PROGRESS.md).
+What exists: the public site, accounts (email or Google), the set-up wizard, a dashboard built from the learner's plan, Settings (including data download and account deletion), the AI foundation (a language-model gateway with quotas, usage and cost tracking, and admin tools), and **the IELTS Speaking mock test**: three timed parts, recorded answers, transcripts, and a report with estimated bands and verified evidence. Pronunciation is not scored yet. **The mock test has only run against scripted providers in tests. No call has been made to a real AI or speech provider, and nobody has taken it with a real microphone.** The tutor, pronunciation lab, grammar, vocabulary, analytics and payments are not built. The legal pages are unreviewed drafts. See [docs/DEVELOPMENT_PROGRESS.md](docs/DEVELOPMENT_PROGRESS.md).
 
 ## Quick start (development)
 
@@ -19,6 +19,8 @@ make create-admin EMAIL=you@example.com
 ```
 
 Set `SUPPORT_EMAIL` in `.env` to switch the contact form on.
+
+To try the mock test you need three things: `STT_PROVIDER=deepgram` with `DEEPGRAM_API_KEY` and `DEEPGRAM_MODEL`, the OpenAI settings below, and recording storage (the default `STORAGE_BACKEND=local` needs nothing). Run the worker too (`make dev` starts it), because the report is made in the background. Without them the page says the mock test is not available and nothing is charged.
 
 To try the AI layer, set `LLM_PROVIDER=openai`, `OPENAI_API_KEY`, `OPENAI_MODEL_FAST` and `OPENAI_MODEL_QUALITY`, create an admin, and call `POST /api/v1/admin/system/providers/llm/test`. For development without a key, `LLM_PROVIDER=dev-fallback` answers only the connectivity check, labelled as a fallback, and is refused in staging and production.
 
