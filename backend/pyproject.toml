@@ -39,3 +39,8 @@ exclude = ["migrations/"]
 # Celery ships no type information.
 module = ["celery", "celery.*"]
 ignore_missing_imports = true
+
+[[tool.mypy.overrides]]
+# boto3 and botocore ship no type information. The storage layer is the only code that touches them.
+module = ["boto3", "boto3.*", "botocore", "botocore.*"]
+ignore_missing_imports = true
