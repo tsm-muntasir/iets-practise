@@ -4,6 +4,7 @@ import pytest
 
 boto3 = pytest.importorskip("boto3")
 
+from botocore.config import Config  # noqa: E402
 from botocore.exceptions import ClientError  # noqa: E402
 from botocore.response import StreamingBody  # noqa: E402
 from botocore.stub import Stubber  # noqa: E402
@@ -14,7 +15,11 @@ from app.storage.s3 import S3Storage  # noqa: E402
 
 def make():
     client = boto3.client(
-        "s3", region_name="us-east-1", aws_access_key_id="test", aws_secret_access_key="test"
+        "s3",
+        region_name="us-east-1",
+        aws_access_key_id="test",
+        aws_secret_access_key="test",
+        config=Config(signature_version="s3v4"),
     )
     return S3Storage(client, "bucket"), Stubber(client)
 

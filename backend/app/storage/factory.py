@@ -31,7 +31,10 @@ def build_storage(settings: Settings) -> ObjectStorage | None:
                 settings.s3_secret_access_key.get_secret_value() if settings.s3_secret_access_key else None
             ),
             config=Config(
-                retries={"max_attempts": 3, "mode": "standard"}, connect_timeout=5, read_timeout=30
+                signature_version="s3v4",  # the default for presigned URLs is an older scheme
+                retries={"max_attempts": 3, "mode": "standard"},
+                connect_timeout=5,
+                read_timeout=30,
             ),
         )
         return S3Storage(client, settings.s3_bucket)
