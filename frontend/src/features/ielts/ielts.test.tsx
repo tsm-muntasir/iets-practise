@@ -341,7 +341,7 @@ describe('ReportPage', () => {
     expect(screen.getByText('Estimated from 3 of 4 criteria')).toBeInTheDocument()
     expect(screen.getAllByText(/AI-generated practice estimate — not an official IELTS score/).length).toBeGreaterThan(1)
     expect(screen.getByRole('heading', { name: 'Pronunciation: not assessed' })).toBeInTheDocument()
-    expect(screen.getByText(/not been checked against ratings from qualified IELTS examiners/)).toBeInTheDocument()
+    expect(screen.getByText(/have not yet been checked against ratings from qualified IELTS examiners/)).toBeInTheDocument()
     expect(screen.getByText('Pronunciation is not assessed yet.')).toBeInTheDocument()
   })
 
