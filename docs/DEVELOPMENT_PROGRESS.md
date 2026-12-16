@@ -28,7 +28,7 @@ Last updated: 2026-12-16
 
 | Suite | Result |
 |---|---|
-| Backend (unit, contract and integration, real PostgreSQL 16) | 449 passed, 1 skipped (a test that only applies when ffprobe is missing) |
+| Backend (unit, contract and integration, real PostgreSQL 16) | 449 passed, 1 skipped (a test that only applies when ffprobe is missing), 90 percent line coverage |
 | Migrations `0001` to `0006` | Upgrade, downgrade to base, upgrade again, `alembic check`: clean |
 | Backend lint, format and `mypy app` (102 files) | Clean |
 | Frontend (Vitest, 32 files) | 249 passed |
@@ -46,7 +46,8 @@ Details and the defects CI found: [TESTING.md](TESTING.md).
 - **S3 storage.** Tested against botocore's stubber, not a bucket.
 - **Score quality.** The bands have not been compared with a qualified examiner's. The prompt's band descriptions are my own paraphrase. Every report says the bands are unchecked.
 - Still outstanding from earlier phases: colour contrast, screen-reader testing, a manual walk-through of the site.
-- **Backend coverage numbers before this phase were too low.** SQLAlchemy's async layer was not traced. This phase adds the setting that fixes it, so the next figure is not comparable with the 81 percent reported before.
+- **The Celery side has never run.** The task wrappers, the retry delays and the worker's own set-up of providers are not exercised by any test, because tests run the report in the same process. The first real test will be the first time a worker makes a report.
+- **Backend coverage is now 90 percent, and earlier figures were too low.** SQLAlchemy's async layer was not traced before. This phase adds the setting that fixes it, so 90 percent is not comparable with the 81 percent reported earlier.
 
 ## Not built
 
