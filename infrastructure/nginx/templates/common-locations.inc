@@ -18,7 +18,7 @@ location ~ ^/health/(live|ready)$ {
     proxy_read_timeout 5s;
 }
 
-# API. 1 MB is enough for JSON. Audio upload routes get a larger limit in Phase 4.
+# API. 1 MB is enough for JSON. The audio upload route below has its own, larger limit.
 location /api/ {
     client_max_body_size 1m;
     proxy_pass http://api:8000;
@@ -32,6 +32,21 @@ location /api/ {
     proxy_set_header X-Request-ID $request_id;
     proxy_set_header Connection "";
     proxy_read_timeout 60s;
+    proxy_connect_timeout 5s;
+}
+
+# One answer's recording. The API enforces MAX_AUDIO_BYTES (25 000 000 by default), and this limit sits just above it.
+# A regular expression location is chosen over the /api/ prefix above, so this route alone accepts large bodies.
+location ~ ^/api/v1/ielts/tests/[0-9a-fA-F-]+/turns/[0-9]+/audio$ {
+    client_max_body_size 26m;
+    proxy_pass http://api:8000;
+    proxy_http_version 1.1;
+    proxy_set_header Host $host;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Proto $scheme;
+    proxy_set_header X-Request-ID $request_id;
+    proxy_set_header Connection "";
+    proxy_read_timeout 90s;
     proxy_connect_timeout 5s;
 }
 

@@ -98,6 +98,18 @@ Users with no row are on Free. Entitlement resolution is a single service functi
 **ielts_test_turns** : id PK, test_id FK cascade, user_id FK, part (`1|2|3`), seq, question_text (snapshot), question_id? FK, asked_at, answered_at?, recording_id? FK, transcript_id? FK, prep_notes? (Part 2), flags jsonb (late upload, empty answer), created_at. UQ `(test_id, seq)`. IX `(user_id)`.
 Past questions per user for anti-repetition are queried from this table (`question_id`, `question_text` hash).
 
+### 3.4a As built in Phase 4 (migrations `0005_ielts_exam` and `0006_seed_ielts_content`)
+
+The tables above are the design. These are the differences in what was built, and the rules the database enforces.
+
+- `ielts_mock_tests` stores the state machine directly: `phase`, `phase_started_at`, `phase_deadline_at`, `last_activity_at`, `part1_done`, `part3_done`, `prep_notes`. It also holds `plan` (the questions chosen for this test, in order, kept on the server so later questions are never sent to the browser), `config` (the exam rules in force), `report_status`, `report_error`, `report_updated_at`, `report_attempts` and `quota_charged`.
+- A partial unique index `uq_ielts_mock_tests_one_active_per_user` allows one running test per learner, so two quick requests cannot start two.
+- `ielts_test_turns` keeps a copy of the question text, `accept_until` (deadline plus the 15 second grace), `status` (`asked|answered|skipped`) and links to the recording and transcript.
+- `ielts_questions` has `text_key` (lower-case text) with a unique `(part, text_key)`. `cue_card_questions` has `position`, so Part 3 runs from concrete to abstract.
+- `speaking_evaluations` and `skill_scores` carry CHECK constraints: `is_estimate` must be true, bands are whole or half numbers from 0 to 9, a criterion that was not assessed has no band and an assessed one must have one.
+- Seed content in `0006` is 50 Part 1 questions (10 topics), 10 cue cards and 50 Part 3 questions. It is original wording written for this product and **needs review by a qualified IELTS instructor** before launch.
+- Recordings have `storage_key` (cleared when the audio is deleted, leaving a tombstone), `retention_expires_at` and `deleted_at`.
+
 ### 3.5 Evaluation and scoring (Phases 4, 6, 7)
 
 **speaking_evaluations** : id PK, user_id FK, session_id FK, test_id? FK, kind (`ielts_mock|tutor_session|single_response`), status (`pending|ready|failed`), rubric_version, scoring_method (for example `llm+signals+azure_pa_v1`), prompt_version, provider, model, overall_band? numeric(2,1), overall_basis (`4_of_4|3_of_4`), is_estimate bool default true CHECK true, report jsonb (validated structure of master prompt 3.G), signals jsonb (WPM, pauses, fillers, TTR), error?, created_at. UQ `(test_id) WHERE test_id IS NOT NULL AND kind='ielts_mock'`. IX `(user_id, created_at DESC)`, `(user_id, rubric_version, scoring_method, created_at)`.

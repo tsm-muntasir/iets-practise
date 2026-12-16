@@ -48,10 +48,11 @@ Deleted data remains in database backups until those backups expire (30 days by 
 
 Deletion grace period, audit log retention, how long payment records must be kept in each customer's country, whether voice recordings need extra consent wording in some jurisdictions, and what to do about provider-held copies.
 
-## Phase 4 checklist (when recordings are introduced)
+## Phase 4 checklist (recordings now exist)
 
-- The purge job must delete the user's recording objects from storage **before** deleting the user row, and retry until it succeeds. A failed storage delete must stop the row delete, so files are never orphaned.
-- Add recordings, transcripts and evaluations to the export, and switch the export to a background job producing a ZIP.
-- Add the retention purge job that applies `user_preferences.recording_retention_days`.
-- Add per-recording deletion in the UI, leaving a tombstone row as described above.
-- Record deletions in a log that survives backup restores, so a restore can re-apply them.
+- **Done and tested:** the purge job deletes the user's recording files before the user row. If any file cannot be deleted, or there are files and no storage is configured, that account is skipped and tried again an hour later, so files are never orphaned (`purge_due_deletions`).
+- **Done and tested:** transcripts, questions, scores and the full report are in the data export (`ielts_mock_tests`).
+- **Done and tested:** the retention job (`ielts.sweep`, every two minutes) deletes audio past `retention_expires_at` and leaves a tombstone row. Audio that is still waiting for transcription is kept even if its date has passed. A retention of 0 days deletes the audio as soon as the report is made or has failed.
+- **Done and tested:** the learner can delete one recording from the report page. The transcript and report stay.
+- **Not done:** the audio files are not in the export. The export is still returned directly as JSON, and says so under `not_included_yet`. A ZIP written by a background job is the remaining work.
+- **Not done:** deleting the *transcript* of one answer, and deleting a whole test, from the UI.
