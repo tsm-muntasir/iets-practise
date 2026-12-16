@@ -55,7 +55,6 @@ export function phaseTitle(view: MockTestView): string {
 export function overallProgress(view: MockTestView): number {
   const total = view.progress.part1_total + 1 + view.progress.part3_total
   let done = view.progress.part1_done
-  if (view.phase === 'part2_prep' || view.phase === 'part2_speaking') done += view.phase === 'part2_prep' ? 0 : 0
   if (view.phase === 'part3') done += 1 + view.progress.part3_done
   if (isFinished(view.phase)) done = total
   return Math.round((done / total) * 100)

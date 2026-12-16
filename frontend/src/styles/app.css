@@ -297,3 +297,116 @@
 .allowance-bar-full {
   background-color: var(--sm-danger);
 }
+
+/* ---- IELTS mock test ------------------------------------------------------------------- */
+.exam-room {
+  max-width: 880px;
+}
+
+.exam-question {
+  line-height: 1.35;
+}
+
+.exam-countdown-wrap {
+  text-align: center;
+  min-width: 8rem;
+}
+
+.exam-countdown {
+  font-family: var(--sm-font-display, inherit);
+  font-size: 2.75rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.1;
+}
+
+.exam-countdown-low {
+  color: #b42318;
+}
+
+.cue-card {
+  border: 1px solid var(--sm-border);
+  border-left: 4px solid var(--bs-primary);
+  border-radius: var(--sm-radius);
+  padding: 0.9rem 1.1rem;
+  margin-top: 0.75rem;
+  background: #fff;
+}
+
+.recording-dot {
+  width: 0.9rem;
+  height: 0.9rem;
+  border-radius: 50%;
+  background: #b42318;
+  animation: sm-pulse 1.2s ease-in-out infinite;
+}
+
+@keyframes sm-pulse {
+  50% {
+    opacity: 0.35;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .recording-dot {
+    animation: none;
+  }
+}
+
+.mic-meter-wrap {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+
+.mic-meter {
+  width: 12rem;
+  height: 0.6rem;
+  background: #e5e7eb;
+  border-radius: 999px;
+  overflow: hidden;
+}
+
+.mic-meter-fill {
+  height: 100%;
+  background: #15803d;
+  transition: width 80ms linear;
+}
+
+.overall-band-value {
+  font-size: 3.25rem;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.criteria-grid {
+  display: grid;
+  gap: 1rem;
+  grid-template-columns: repeat(auto-fit, minmax(17rem, 1fr));
+}
+
+.criterion-card {
+  background: var(--sm-surface);
+  border: 1px solid var(--sm-border);
+  border-radius: var(--sm-radius);
+  padding: 1rem 1.1rem;
+}
+
+.criterion-muted {
+  background: #f8fafc;
+}
+
+.criterion-band {
+  font-size: 1.5rem;
+  font-weight: 700;
+}
+
+.turn-row {
+  padding: 0.85rem 0;
+  border-bottom: 1px solid var(--sm-border);
+}
+
+.turn-row:last-child {
+  border-bottom: 0;
+}
