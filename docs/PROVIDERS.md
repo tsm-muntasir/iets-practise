@@ -1,6 +1,6 @@
 # Provider Integrations
 
-Status: design v0.2. No provider has been called yet (no credentials, and the build sandbox has no network). Items marked **[Verify]** must be checked against vendor documentation when keys are available.
+Status: v0.3. The language-model layer is built (Phase 3). **No provider has been called live yet**: no API key was available, so the OpenAI code is written from documentation and tested against mocked HTTP responses. Speech-to-text, text-to-speech and pronunciation implementations arrive with the phases that use them. Items marked **[Verify]** must be checked against vendor documentation when keys are available.
 
 ## 1. Approved initial providers
 
@@ -90,3 +90,42 @@ See ARCHITECTURE.md section 4 for signatures. Each implementation must pass a sh
 5. IELTS Pronunciation scoring rewards intelligibility, not a particular native accent. Provider accuracy scores are mapped to bands by a versioned mapping that is part of the calibration work (CALIBRATION.md), and the report states the mapping is provisional.
 6. `pronunciation_evaluations` stores `requested_accent`, `assessed_locale`, `capability_level` and `reference_accent` so labels can always be derived from stored facts.
 7. The architecture keeps assessment locale-driven. When en-GB phoneme assessment becomes available, only the capability table changes.
+
+
+## 8. What is implemented (Phase 3)
+
+| Piece | Where | State |
+|---|---|---|
+| Provider interface and shared types | `app/ai/interfaces.py` | Done |
+| OpenAI language model (Chat Completions over `httpx`) | `app/ai/providers/openai_llm.py` | Written from documentation, **never run against the live API** |
+| Labelled development provider | `app/ai/providers/dev_fallback.py` | Done. Returns only a canned example a prompt supplies, never invents content, refuses otherwise. Refused in staging and production, including as the fallback provider |
+| Retry, circuit breaker, fallback wrappers | `app/ai/resilient.py`, `app/core/resilience.py` | Done and tested with a scripted provider |
+| Structured output with repair | `app/ai/structured.py` | Done. One repair attempt, then `AIOutputInvalid`. Unvalidated output is never returned |
+| Prompt registry, versioning, safe rendering | `app/ai/prompts.py`, `app/ai/library.py` | Done. Only a connectivity prompt exists. Evaluation, scoring and tutoring prompts are not written, pending your approval |
+| Gateway: quota, cost ceiling, logging, refund | `app/ai/gateway.py` | Done |
+| Usage log and price table | `ai_usage_logs`, `system_settings` | Done. Repository ships with **no prices** |
+| Admin: provider test, usage report, price table | `app/api/v1/admin.py` | Done |
+| Speech-to-text (Deepgram), text-to-speech (OpenAI), pronunciation (Azure) implementations | | Not built. Interfaces exist |
+
+### How a call is made
+
+`gateway.run(prompt, values, feature=..., user_id=..., charge=Feature.AI_TEXT_REQUESTS)`:
+1. Refuse with `ai_not_configured` if no provider is configured (and log it).
+2. If a user is given: refuse if their monthly cost ceiling is reached, then take one unit of the allowance atomically in PostgreSQL (402 if none left). Two simultaneous requests cannot both take the last unit.
+3. Render the prompt (user text is wrapped in `<untrusted_data>` blocks with a preamble saying it is data, never instructions), send a **shape-only** strict schema to the vendor, parse the reply, validate it with Pydantic, and repair once if it fails.
+4. Per HTTP call: timeout, up to `AI_MAX_RETRIES` retries with backoff and jitter for transient errors only, a circuit breaker, and an optional fallback provider.
+5. Write a usage row, success or failure, in its own transaction. If the user got nothing, give the allowance back.
+
+### Why validation is done twice
+
+The vendor's strict mode constrains *shape*, and only on models that support it. Value rules (a band of 9.5, a missing quote) are enforced by our own Pydantic models after the reply, and that is the source of truth. The schema sent to the vendor therefore has value constraints stripped (`app/ai/schema_tools.py`).
+
+### Errors, and what the user sees
+
+OpenAI uses HTTP 429 both for "too fast" and for "your account has no credit", and retrying the second kind is pointless. The provider tells them apart by the error code and raises `ProviderQuotaExhausted` (not retried) for billing limits. Vendor error text is never copied into our errors or shown to users, because it can echo request details. Learners see a generic "AI service is busy" message for every provider-side failure, and operators find the real reason in `ai_usage_logs` and the admin test.
+
+### Unverified, and how to verify
+
+I could not read OpenAI's documentation pages directly (HTTP 403 from this environment). What the code relies on comes from [OpenAI's structured outputs guide](https://developers.openai.com/api/docs/guides/structured-outputs), [its error code reference](https://developers.openai.com/api/docs/guides/error-codes) and [its 429 troubleshooting article](https://help.openai.com/en/articles/6891753-429-too-many-requests-errors), as summarised in search results. Content was rephrased for compliance with licensing restrictions. Specifically unverified: the exact request fields for the model you choose (`max_completion_tokens`, `response_format`), whether that model supports strict structured output, and the exact `error.code` strings for billing limits.
+
+To verify: set `LLM_PROVIDER=openai`, `OPENAI_API_KEY`, `OPENAI_MODEL_FAST` and `OPENAI_MODEL_QUALITY`, then call `POST /admin/system/providers/llm/test`. A `provider_bad_request` result usually means the model name is wrong or does not support structured output. Then enter prices from OpenAI's current price list through `PUT /admin/system/ai-pricing`.

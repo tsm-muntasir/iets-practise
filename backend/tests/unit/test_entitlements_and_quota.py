@@ -153,3 +153,28 @@ def test_allowance_arithmetic_and_warnings():
     assert make(600).warning == "exhausted" and make(600).remaining == 0
     assert make(700).remaining == 0  # never negative
     assert Allowance("x", 0, 0, "k", reset).warning == "exhausted"
+
+
+# ---- provider error mapping --------------------------------------------------------------------
+def test_provider_errors_map_to_safe_messages_that_never_expose_vendor_detail():
+    from app.core import provider_errors as pe
+    from app.core.errors import map_provider_error
+
+    secret = "sk-SECRET vendor said: internal host 10.0.0.5"
+    cases = {
+        pe.ProviderNotConfigured(secret): (503, "ai_not_configured"),
+        pe.AIRefusal(secret): (422, "ai_refused"),
+        pe.AIOutputInvalid(secret): (502, "ai_output_invalid"),
+        pe.AIOutputTruncated(secret): (502, "ai_output_invalid"),
+        pe.ProviderBadRequest(secret): (502, "ai_error"),
+        pe.ProviderUnavailable(secret): (503, "ai_unavailable"),
+        pe.ProviderTimeout(secret): (503, "ai_unavailable"),
+        pe.ProviderRateLimited(secret): (503, "ai_unavailable"),
+        pe.ProviderAuthError(secret): (503, "ai_unavailable"),
+        pe.ProviderQuotaExhausted(secret): (503, "ai_unavailable"),
+        pe.ProviderCircuitOpen(secret): (503, "ai_unavailable"),
+    }
+    for error, (status, code) in cases.items():
+        got_status, got_code, message = map_provider_error(error)
+        assert (got_status, got_code) == (status, code), type(error).__name__
+        assert "SECRET" not in message and "10.0.0.5" not in message

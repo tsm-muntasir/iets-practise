@@ -21,6 +21,12 @@ class ProviderAuthError(ProviderError):
     code = "provider_auth_error"
 
 
+class ProviderQuotaExhausted(ProviderError):
+    """The vendor account has no credit or hit its spend limit. Retrying cannot help, an operator must act."""
+
+    code = "provider_quota_exhausted"
+
+
 class ProviderBadRequest(ProviderError):
     code = "provider_bad_request"
 
@@ -51,3 +57,15 @@ class AIOutputInvalid(ProviderError):
     """The model returned output that failed schema validation after the repair attempt."""
 
     code = "ai_output_invalid"
+
+
+class AIRefusal(ProviderError):
+    """The model declined to answer, or its output was blocked by a content filter."""
+
+    code = "ai_refused"
+
+
+class AIOutputTruncated(ProviderError):
+    """The reply hit the token limit before it was complete, so it cannot be valid JSON."""
+
+    code = "ai_output_truncated"

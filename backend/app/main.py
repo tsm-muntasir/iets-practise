@@ -12,13 +12,16 @@ from fastapi.responses import JSONResponse
 from redis.asyncio import Redis
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
+from app.ai.factory import build_llm
+from app.ai.gateway import AIGateway
 from app.api.deps import AppState
-from app.api.v1 import admin, auth, health, public, users
+from app.api.v1 import admin, auth, health, public, usage, users
 from app.core.config import Settings, get_settings
 from app.core.db import create_engine, create_session_factory
-from app.core.errors import AppError, error_body
+from app.core.errors import AppError, error_body, map_provider_error
 from app.core.kv import RedisKeyValueStore
 from app.core.logging import configure_logging
+from app.core.provider_errors import ProviderError
 from app.core.provider_status import ProviderState, evaluate_all
 from app.core.rate_limit import RedisRateLimiter
 from app.middleware.request_context import RequestContextMiddleware
@@ -39,13 +42,15 @@ def create_app(settings: Settings | None = None, state: AppState | None = None) 
             engine = create_engine(settings.database_url)
             redis = Redis.from_url(settings.redis_url)
             http = httpx.AsyncClient()
+            factory = create_session_factory(engine)
             app.state.app_state = AppState(
                 settings=settings,
-                session_factory=create_session_factory(engine),
+                session_factory=factory,
                 limiter=RedisRateLimiter(redis),
                 kv=RedisKeyValueStore(redis),
                 email=build_email_sender(settings),
                 http=http,
+                gateway=AIGateway(session_factory=factory, llm=build_llm(settings, http)),
             )
             closers = [http.aclose, redis.aclose, engine.dispose]
         for status in evaluate_all(settings.provider_settings(), settings.app_env).values():
@@ -91,6 +96,13 @@ def create_app(settings: Settings | None = None, state: AppState | None = None) 
             error_body(exc.code, exc.message, exc.details), status_code=exc.status_code, headers=exc.headers
         )
 
+    @app.exception_handler(ProviderError)
+    async def _provider_error(_: Request, exc: ProviderError) -> JSONResponse:
+        # Vendor error text can echo request details. The gateway logs it, and clients never see it.
+        status_code, code, message = map_provider_error(exc)
+        headers = {"Retry-After": str(int(exc.retry_after))} if exc.retry_after else None
+        return JSONResponse(error_body(code, message), status_code=status_code, headers=headers)
+
     @app.exception_handler(RequestValidationError)
     async def _validation_error(_: Request, exc: RequestValidationError) -> JSONResponse:
         # Do not echo `input`: it can contain a password.
@@ -126,6 +138,7 @@ def create_app(settings: Settings | None = None, state: AppState | None = None) 
     app.include_router(users.router, prefix=prefix)
     app.include_router(admin.router, prefix=prefix)
     app.include_router(public.router, prefix=prefix)
+    app.include_router(usage.router, prefix=prefix)
     return app
 
 

@@ -138,9 +138,9 @@ Past questions per user for anti-repetition are queried from this table (`questi
 
 ### 3.8 Operations (Phases 3, 9)
 
-**ai_usage_logs** : id bigint identity PK, user_id? FK SET NULL, feature, provider, model, input_tokens?, output_tokens?, audio_seconds?, characters?, cost_micro_usd?, latency_ms, status (`ok|error|rate_limited|timeout`), error_code?, request_id, created_at. IX `(created_at)`, `(user_id, created_at)`, `(provider, status, created_at)`. Partition by month once volume warrants (decide in Phase 10 from measured row counts).
+**ai_usage_logs** : id bigint identity PK, user_id? FK SET NULL, feature, capability (`llm` for now), provider, model?, prompt_id?, prompt_version?, attempts, input_tokens, output_tokens, audio_seconds?, characters?, cost_micro_usd? (NULL means unknown, never zero), latency_ms, status (`ok|error|rate_limited|timeout|refused|invalid_output|not_configured|quota_exhausted`), error_code?, is_dev_fallback, request_id?, created_at. IX `(created_at)`, `(user_id, created_at)`, `(provider, status, created_at)`. Partition by month once volume warrants (decide in Phase 10 from measured row counts).
 
-**system_settings** : key PK, value jsonb, updated_by? FK SET NULL, updated_at. Holds usage limits and feature flags. Secrets are never stored here.
+**system_settings** : key PK, value jsonb, updated_by? FK SET NULL, updated_at. Holds non-secret configuration. Keys in use: `ai_pricing` (`{entries: [{provider, model, input_per_million_usd, output_per_million_usd, effective_from}]}`) and `entitlement_caps` (global ceilings that override plan limits, for example `{"speaking_minutes_per_day": 30}`). Secrets are never stored here.
 
 ### 3.9 Calibration (Phase 4, separate from learner data; see CALIBRATION.md)
 
@@ -165,7 +165,8 @@ Migrations are written per phase, so each phase is deployable and reversible.
 |---|---|---|
 | `0001_identity` | 1 | extensions (`citext`, `pgcrypto`), users, oauth_accounts, auth_sessions, auth_tokens, user_profiles, user_preferences, learning_goals, roles, permissions, role_permissions, user_roles, audit_logs; seed roles and permissions |
 | `0002_plans` | 1 | subscription_plans, plan_prices, user_entitlement_overrides, subscriptions, payments, webhook_events, usage_counters, usage_charges; seed Free/Pro/Premium with the entitlements in QUOTAS.md. Stripe and local prices are added by admin or by the Phase 8 seed after prices are confirmed |
-| `0003_ai_ops` | 3 | ai_usage_logs, system_settings |
+| `0003_account_controls` | 2 | Allows the `cancel_deletion` token purpose |
+| `0004_ai_ops` | 3 | ai_usage_logs, system_settings |
 | `0004_practice_core` | 4 | calibration_samples, human_ratings, calibration_runs, calibration_run_scores, practice_sessions, speaking_recordings, transcripts, conversation_messages, ielts_questions, cue_cards, cue_card_questions, ielts_mock_tests, ielts_test_turns, speaking_evaluations, skill_scores |
 | `0005_learning` | 6 | grammar_errors, pronunciation_evaluations, pronunciation_difficulties, vocabulary_items, user_vocabulary, vocabulary_reviews, exercises, practice_topics, learning_resources, daily_challenges, challenge_completions |
 | `0006_progress` | 7 | progress_snapshots, achievements, user_achievements, notifications |

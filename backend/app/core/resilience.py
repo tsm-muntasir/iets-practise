@@ -12,7 +12,12 @@ import time
 from collections.abc import Awaitable, Callable
 from typing import TypeVar
 
-from app.core.provider_errors import ProviderAuthError, ProviderCircuitOpen, ProviderError
+from app.core.provider_errors import (
+    ProviderAuthError,
+    ProviderCircuitOpen,
+    ProviderError,
+    ProviderQuotaExhausted,
+)
 
 T = TypeVar("T")
 log = logging.getLogger(__name__)
@@ -87,8 +92,8 @@ async def call_with_resilience(
             result = await operation()
         except ProviderError as exc:
             if breaker is not None:
-                if exc.retryable or isinstance(exc, ProviderAuthError):
-                    # Provider is unhealthy for us (down, throttling, or our key is rejected).
+                if exc.retryable or isinstance(exc, ProviderAuthError | ProviderQuotaExhausted):
+                    # Unusable for us: down, throttling, key rejected, or account out of credit.
                     breaker.record_failure()
                 else:
                     # The provider answered. A bad request is our input, not an outage.

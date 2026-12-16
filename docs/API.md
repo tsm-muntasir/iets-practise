@@ -57,6 +57,7 @@ Validation failures use status 422 with `code: "validation_error"` and `details.
 | `GET /users/me` | bearer | Account (`has_password` is false for Google-only accounts), profile, preferences, goals, roles, `onboarding_completed` |
 | `PATCH /users/me` | bearer | Any of `full_name, native_language, country, timezone, current_level, ielts_status, ielts_module, target_band, exam_date, daily_minutes`. Unknown fields are ignored. Email, status and roles cannot be changed here |
 | `PUT /users/me/onboarding` | bearer | Body: `native_language, current_level, ielts_status, ielts_module?, target_band?, exam_date?, daily_minutes, goals[], full_name?, timezone?`. `target_band` is in 0.5 steps from 0 to 9. `daily_minutes` is one of 5, 10, 15, 30, 60. `ielts_module` and `target_band` are required when `ielts_status` is `preparing` or `booked`. `exam_date` may not be in the past. Replaces the goal list |
+| `GET /usage/allowances` | bearer | What the user may still use, from the same function that enforces the limits. Per feature (`speaking_seconds`, `mock_tests`, `ai_text_requests`): `limit`, `used`, `remaining`, `unit`, `resets_at` (UTC), and `warning` (`near_limit` from 80 percent, `exhausted` at 100). Daily allowances reset at UTC midnight, mock tests at the end of the billing period (paid) or the UTC calendar month (Free) |
 | `GET /users/me/plan` | bearer | The user's plan and resolved entitlements: plan, then any admin override, then global caps. Free unless a live subscription exists |
 | `POST /users/me/export` | bearer | Returns the user's personal data as a JSON download (`Content-Disposition: attachment`, `no-store`). Rate limited. Excludes password hashes and token values |
 | `POST /users/me/delete-request` | bearer | Body: `{password, confirm: true}`. The password is required when the account has one (`has_password` in `/users/me`). Marks the account `pending_deletion`, ends all sessions, emails a cancel link. Returns `{scheduled_for, grace_days}`. `401 invalid_password`, `422 confirmation_required` |
@@ -77,11 +78,26 @@ All admin routes need a database-granted permission. Anonymous callers get `401`
 | Method and path | Permission | Notes |
 |---|---|---|
 | `GET /admin/users` | `admin:users:read` | Paginated. Filters: `q` (email or name, literal match), `status` |
+| `POST /admin/system/providers/llm/test` | `admin:system:write` | One tiny real call through the gateway, to confirm a key and model name work. Costs a few tokens, is logged, and is charged to nobody. Returns `{ok, provider, model, latency_ms, input_tokens, output_tokens, attempts, dev_fallback}` or `{ok: false, error_code, message}`. The message never contains the vendor's own error text |
+| `GET /admin/ai-usage?days=30` | `admin:system:read` | Calls, tokens and cost for the window, grouped by provider and model, feature, status and day, plus the failure rate. Cost sums only calls whose price was known, and `calls_with_unknown_cost` says how many were not |
+| `GET /admin/system/ai-pricing` | `admin:system:read` | The price table (USD per million tokens). Warns when empty |
+| `PUT /admin/system/ai-pricing` | `admin:system:write` | Replace the price table. Validated, audit-logged. `422 invalid_pricing` |
 | `GET /admin/system/providers` | `admin:system:read` | State of each AI and speech provider: `configured`, `not_configured` (with the names of missing settings, never values), `disabled`, `dev_fallback` |
 
 ## Background jobs
 
 `accounts.purge` (Celery beat, hourly) permanently deletes accounts whose grace period has ended, and removes login sessions that expired more than 30 days ago and one-time tokens more than 7 days after use or expiry.
+
+## Error codes added in Phase 3
+
+| Code | Status | Meaning |
+|---|---|---|
+| `quota_exceeded` | 402 | Allowance used up. `details` has `feature`, `limit`, `used`, `remaining`, `resets_at`, `plan` |
+| `cost_ceiling_reached` | 402 | The user's monthly AI cost ceiling was reached (only active when a ceiling and prices are set) |
+| `ai_not_configured` | 503 | No provider is configured for this feature |
+| `ai_unavailable` | 503 | The provider is down, slow, rate limiting, rejecting our key or out of credit. The reason is in the usage log, never in the response. `Retry-After` is set when known |
+| `ai_output_invalid` | 502 | The model did not return a usable answer after one repair attempt |
+| `ai_refused` | 422 | The model declined |
 
 ## Not built yet
 
