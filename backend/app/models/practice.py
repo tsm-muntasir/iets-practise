@@ -15,8 +15,8 @@ from sqlalchemy import (
     String,
     Text,
     UniqueConstraint,
-    text,
 )
+from sqlalchemy import text as sql_text
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -102,7 +102,7 @@ class Transcript(Base):
     )
     text: Mapped[str] = mapped_column(Text, nullable=False)
     words: Mapped[list[dict[str, Any]]] = mapped_column(
-        JSONB, nullable=False, server_default=text("'[]'::jsonb")
+        JSONB, nullable=False, server_default=sql_text("'[]'::jsonb")
     )
     language: Mapped[str] = mapped_column(String(20), nullable=False)
     provider: Mapped[str] = mapped_column(String(40), nullable=False)
@@ -187,7 +187,9 @@ class IeltsMockTest(Base):
             "uq_ielts_mock_tests_one_active_per_user",
             "user_id",
             unique=True,
-            postgresql_where=text("phase IN ('created', 'part1', 'part2_prep', 'part2_speaking', 'part3')"),
+            postgresql_where=sql_text(
+                "phase IN ('created', 'part1', 'part2_prep', 'part2_speaking', 'part3')"
+            ),
         ),
     )
 
@@ -215,7 +217,7 @@ class IeltsMockTest(Base):
     report_error: Mapped[str | None] = mapped_column(String(60))
     report_updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     report_attempts: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
-    quota_charged: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("false"))
+    quota_charged: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=sql_text("false"))
     started_at: Mapped[datetime] = created_at_col()
     completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
@@ -250,7 +252,9 @@ class IeltsTestTurn(Base):
         ForeignKey("speaking_recordings.id", ondelete="SET NULL")
     )
     transcript_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("transcripts.id", ondelete="SET NULL"))
-    flags: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False, server_default=text("'{}'::jsonb"))
+    flags: Mapped[dict[str, Any]] = mapped_column(
+        JSONB, nullable=False, server_default=sql_text("'{}'::jsonb")
+    )
     created_at: Mapped[datetime] = created_at_col()
 
 
@@ -268,7 +272,7 @@ class SpeakingEvaluation(Base):
             "uq_speaking_evaluations_test_id",
             "test_id",
             unique=True,
-            postgresql_where=text("test_id IS NOT NULL"),
+            postgresql_where=sql_text("test_id IS NOT NULL"),
         ),
     )
 
@@ -287,7 +291,7 @@ class SpeakingEvaluation(Base):
     model: Mapped[str] = mapped_column(String(120), nullable=False)
     overall_band: Mapped[Decimal | None] = mapped_column(Numeric(2, 1))
     overall_basis: Mapped[str] = mapped_column(String(8), nullable=False)
-    is_estimate: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("true"))
+    is_estimate: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=sql_text("true"))
     report: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
     signals: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
     created_at: Mapped[datetime] = created_at_col()
