@@ -55,7 +55,9 @@ from app.models.practice import (
     SpeakingRecording,
 )
 from app.models.practice import Transcript as TranscriptRow
+from app.services.activity import record_activity
 from app.services.exam_service import DEFAULT_RETENTION_DAYS
+from app.services.grammar_service import ingest_mistakes
 from app.services.quota_service import QuotaService, utcnow
 from app.speech.interfaces import AudioInput, Locale, SpeechToTextProvider
 from app.storage.interfaces import ObjectStorage, StorageError
@@ -352,6 +354,14 @@ class EvaluationService:
             if session is not None:
                 session.status = "completed"
             await db.commit()
+        await record_activity(self._factory, user_id, "mock_test", self.clock())
+        await ingest_mistakes(
+            self._factory,
+            user_id,
+            source="mock_test",
+            source_id=str(test_id),
+            items=[(i.category, i.said, i.better, i.explanation) for i in r.grammar_issues],
+        )
         await self._drop_audio_if_not_kept(test_id, user_id)
 
     # ---- audio the learner chose not to keep ------------------------------------------------------

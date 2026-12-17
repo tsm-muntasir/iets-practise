@@ -62,6 +62,20 @@ class LanguageIssue(BaseModel):
     explanation: str = Field(min_length=5, max_length=300)
 
 
+class GrammarIssue(LanguageIssue):
+    category: Literal[
+        "subject_verb_agreement",
+        "tense",
+        "article",
+        "preposition",
+        "sentence_structure",
+        "word_order",
+        "verb_form",
+        "complex_sentence",
+        "other",
+    ] = "other"
+
+
 class Priority(BaseModel):
     title: str = Field(min_length=3, max_length=120)
     why: str = Field(min_length=5, max_length=300)
@@ -72,7 +86,7 @@ class EvaluationReport(BaseModel):
     fluency_coherence: CriterionAssessment
     lexical_resource: CriterionAssessment
     grammar_range_accuracy: CriterionAssessment
-    grammar_issues: list[LanguageIssue] = Field(max_length=8)
+    grammar_issues: list[GrammarIssue] = Field(max_length=8)
     vocabulary_issues: list[LanguageIssue] = Field(max_length=8)
     strengths: list[str] = Field(min_length=1, max_length=5)
     weaknesses: list[str] = Field(min_length=1, max_length=5)
@@ -121,6 +135,7 @@ Rules.
 3. Use the measured signals as facts. If a signal is null it was not measured, so do not guess it. Speech
    recognition often drops fillers and repairs repetition, so filler and repetition counts are minimums.
 4. Grammar and vocabulary issues must quote what the learner actually said, with a corrected version.
+   Each grammar issue also names its `category`.
 5. Be specific and kind. Name exactly three priorities, most useful first, each with a way to practise.
 6. The model answer is an example Part 2 answer on the cue card topic, at a level one band above the
    learner's, in natural spoken English. It is a guide to structure and vocabulary, not a script.
@@ -138,7 +153,7 @@ are the answers to assess.
 SPEC = REGISTRY.register(
     PromptSpec(
         id="ielts.speaking_evaluation",
-        version=1,
+        version=2,
         system=SYSTEM,
         user=USER,
         output_model=EvaluationReport,
