@@ -138,15 +138,14 @@ class VocabularyService:
                 .where(UserVocabulary.user_id == user_id, UserVocabulary.due_at <= now)
             )
         ).scalar_one()
-        counts = dict(
-            (
-                await self.db.execute(
-                    select(UserVocabulary.status, func.count())
-                    .where(UserVocabulary.user_id == user_id)
-                    .group_by(UserVocabulary.status)
-                )
-            ).all()
-        )
+        status_rows = (
+            await self.db.execute(
+                select(UserVocabulary.status, func.count())
+                .where(UserVocabulary.user_id == user_id)
+                .group_by(UserVocabulary.status)
+            )
+        ).all()
+        counts: dict[str, int] = {str(status): int(n) for status, n in status_rows}
         return {
             "items": [self._view(r) for r in rows],
             "due": int(due),
