@@ -11,52 +11,54 @@ Last updated: 2026-12-17
 | 3 AI foundation | Done and merged |
 | 4 IELTS examination | Done and merged. Never run against a real provider, browser microphone or examiner |
 | 5 AI speaking tutor | Done and merged. Never run against a real provider |
-| 6 Learning modules | **Partly built, CI green, awaiting your review** (PR #7). **The pronunciation lab and the study plan are not built** |
+| 6 Learning modules | Merged, but **only part of Phase 6**: the pronunciation lab and the study plan are not built |
+| 7 Analytics | **Built, CI green, awaiting your review** (PR #8) |
 
-## Phase 6: what was built
+## Phase 7: what was built
 
-**Three learning tools that sit on top of the tutor and the mock test.** None of them needs a new provider.
+**Progress analytics, worked out fresh from the source tables on every request.** There is no stored snapshot that could disagree with the truth, and nothing to rebuild.
 
-- **Vocabulary Builder.** Save a word with a meaning and an example. A meaning can be typed or suggested by the AI (labelled "written by the AI", and editable). Words are scheduled with **SM-2**, the classic spaced-repetition algorithm, in a pure function with its own unit tests. After a flashcard the learner presses Again, Hard, Good or Easy. A word becomes "learned" once its interval reaches 21 days (my convention). Every review is recorded. There is a four-option quiz made from the learner's own words. The notebook has a size limit from the plan (100 on Free).
-- **Grammar Coach.** Mistakes are collected from what the learner actually said: instant corrections in tutor conversations, the end-of-session feedback of natural conversations, and the grammar issues in mock-test reports. Each is filed under one of nine kinds (tenses, articles, prepositions and so on). The coach shows them grouped, flags a kind that keeps coming back, and builds a five-question multiple-choice exercise from the learner's own mistakes of one kind. **The right answers stay on the server until the exercise is handed in.** The exercise is checked in code (one blank, three different options, one right answer) and rejected, with the request given back, if the AI gets it wrong.
-- **Daily Practice.** Every tutor turn, mock test, word review and exercise counts as practice on the learner's own calendar day, using their time zone setting (so 23:30 in Dhaka counts for that evening). The streak is not broken until a whole day passes with nothing. Today's plan is built from facts: words due, a repeated grammar mistake, how long since a mock test, and the minutes the learner chose. Each task says why it is there. The minutes are estimates, and are labelled as such.
-- **Changed along the way.** The tutor and the mock-test evaluation now ask the model to name the kind of each grammar mistake (prompts `tutor.turn` and `tutor.session_report` are now v2 and `ielts.speaking_evaluation` is v2). Reports made by an earlier version simply have no kind and are filed under "other". Data export now includes vocabulary, grammar mistakes and practice days.
+- **Estimated and measured are kept apart.** A band is an AI-generated estimate and carries the "AI-generated practice estimate — not an official IELTS score." label wherever it appears. Minutes spoken, sessions, days practised, words per minute and counts are measured. Every response has a `measured` section and an `estimated` section, and every chart says which it is.
+- **No trend across a change of method.** Every score carries the rubric version and scoring method that made it. Scores are grouped into runs of the same method, each run is drawn as its own line, and the page says when the method changed and that scores on the two sides should not be compared. "Progress to target" uses only the newest run, so a method change cannot look like improvement. Comparing two mock tests made by different methods is refused with the reason, and no difference in bands is shown. Their measured changes (speaking speed, fillers, words) still are, because those are counts.
+- **Overview:** streak, totals, the latest estimated band and its criteria, progress towards the target band, and up to four recommendations. **Each recommendation names the fact behind it** (for example "your lowest estimated band was 5.0, against 6.5 for your best"), and says when it rests on an estimate.
+- **Six charts**, each with a plain-text summary and a table of the numbers: estimated overall band over time, estimated band by criterion against the target, minutes spoken each week, days practised each week, speaking speed in mock tests, and words in the notebook. They are drawn with plain SVG, with no charting library, and differ by dash and marker as well as colour. With no data a chart says "Nothing to show yet" and with one point it draws one point.
+- **Weekly and monthly reports** compare a period with the one before, in the learner's own calendar days and time zone. **Practice History** lists every finished mock test and conversation, with filters, paging and a compare option.
+- **Plan limits.** `history_days` (7 on Free) now limits everything analytics shows, and the pages say so. Older data is kept, not deleted. **`analytics_level` is not enforced, because nothing defines what basic, standard and advanced should contain.**
 
 ## Test results
 
 | Suite | Result |
 |---|---|
-| Backend (unit, contract and integration, real PostgreSQL 16) | 571 passed, 1 skipped, 91 percent line coverage |
-| Migrations `0001` to `0008` | Upgrade, downgrade to base, upgrade again, `alembic check`: clean |
-| Frontend (Vitest, 36 files) | 307 passed |
-| Frontend `tsc` strict, ESLint, production build, axe-core on every new screen | Clean |
+| Backend (unit, contract and integration, real PostgreSQL 16) | 616 passed, 1 skipped, 92 percent line coverage |
+| Migrations `0001` to `0008` | Unchanged this phase, still clean |
+| Backend lint, format and `mypy app` (128 files) | Clean |
+| Frontend (Vitest, 39 files) | 353 passed |
+| Frontend `tsc` strict, ESLint, production build, axe-core on both new pages and the charts | Clean |
 | Containers, Nginx, secret scan, dependency audit | Clean |
 
-mypy found two typing mistakes in the first push, which are fixed. Details and the defects CI found: [TESTING.md](TESTING.md).
+mypy found one variable reused with two types in the first push, which is fixed. Details: [TESTING.md](TESTING.md).
 
 ## What is not verified
 
-- **The AI-written parts.** Suggested meanings and the grammar exercises have never reached a real model. Quality (are the meanings right, are the wrong options plausible, is exactly one answer right) is unknown. The code checks the shape of an exercise and cannot check that its answer is correct English.
-- **The category the model gives each mistake.** It is the model's judgement, and nobody has compared it with a teacher's. A wrong category sends the learner to the wrong exercises.
-- **SM-2 on real learners.** The arithmetic is tested. Whether its intervals suit your learners is not. The "learned after 21 days" line and the grade labels are my choices.
-- **Browsers.** Nobody has used these pages with a keyboard or a screen reader beyond the automated checks.
-- Everything still unverified from Phases 3 to 5 (no real call to OpenAI or Deepgram, the Celery side, real browser recordings, the examiner review of the question bank and the bands).
+- **No real data.** The tests use fixed fixtures and flows against scripted providers. Nobody has looked at these charts with a real learner's six weeks of practice.
+- **The bands themselves.** Analytics faithfully draws estimates that have never been compared with an examiner's scores.
+- **Colour contrast, screen readers and keyboard use of the charts.** Automated checks pass. Nobody has used them with assistive technology.
+- **Speaking minutes** come from the time recorded per session. For a mock test that is the length of the recorded answers, and for a conversation, of the spoken turns. Typed turns count as zero minutes.
+- Everything still unverified from Phases 3 to 6.
 
 ## Not built
 
-- **Pronunciation Lab.** It needs the Azure pronunciation provider, reference audio with a verified accent, and your decision on accent labelling and on Azure voices (PROVIDERS.md section 6). Until then reports and the tutor say pronunciation is "not assessed".
-- **Personalised study plan**, listening and sentence-construction tasks, points and achievements, weekly targets, and saving a word straight from a tutor reply or report.
-- Deleting a single grammar mistake or practice day.
-- The public site still lists these features as "coming".
+- The home-page dashboard sections the PRD lists (recent reports, weakness analysis, weekly activity chart), points, achievements, notifications, and the `analytics_level` tiers.
+- Anything on pronunciation, since the lab does not exist.
 
 ## Decisions for you
 
 | Decision | Why it matters |
 |---|---|
-| Approve building the pronunciation lab, which means: Azure Speech key and region, a decision on whether en-GB learners get phoneme feedback from the en-US model (clearly labelled) or word-level only, and whether to use Azure voices for reference audio | It is the biggest missing piece, and the product's "pronunciation not assessed" label depends on it |
-| Groq: you sent a key earlier. Do you want Groq as a language model or for speech recognition? | It is not an approved provider, so nothing uses it. I need a yes or no. Revoke the key you pasted in chat either way |
-| Whether to keep the 21-day "learned" threshold and the 100-word Free notebook | Both are my choices |
-| Whether the daily plan should ever suggest a mock test on the Free plan (1 a month) | It currently does when the allowance is left and a week has passed |
+| What basic, standard and advanced analytics should include | The plan table promises three levels. Right now every plan gets everything, limited only by days of history |
+| Is a 7-day history on the Free plan what you want? | With one mock test a month, a Free learner will almost never see a band chart |
+| Approve the pronunciation lab (needs Azure Speech key and region, and your decision on en-GB phoneme feedback and reference voices) | Still the largest missing piece |
+| Groq: language model, speech recognition, or not at all? | Not approved, so nothing uses it. Revoke the key you pasted in chat either way |
 
 ## Open decisions carried over
 
@@ -64,9 +66,8 @@ Where recordings live (disk or S3), an IELTS instructor for the question bank an
 
 ## Risks
 
-1. A wrong exercise teaches wrong English. The code checks shape, and no one has read a generated exercise yet.
-2. Mistake categories come from the model, and the coach's whole plan rests on them.
-3. A learner who changes their time zone setting changes which day their past practice falls on only from then on. Old days keep the zone they were recorded in.
-4. Several features depend on providers nobody has called: speech recognition, the AI model, speech output.
-5. GitHub Actions are pinned by major version, not commit hash.
-6. A commit pushed by the lock-file workflow does not trigger CI by itself.
+1. A chart of estimated bands looks more certain than it is. The labels, the method-change cuts and the "based on an estimate" marks reduce this and do not remove it.
+2. Everything is computed per request. That is fine for a learner's own few hundred rows, and unmeasured under real load.
+3. Several features depend on providers nobody has called: speech recognition, the AI model, speech output.
+4. GitHub Actions are pinned by major version, not commit hash.
+5. A commit pushed by the lock-file workflow does not trigger CI by itself.
