@@ -109,6 +109,27 @@ Source: GitHub Actions on pull request #6 (`phase-5-tutor`), all jobs green.
 
 **What these tests do not show.** Any real provider, any real browser, the quality of the tutor's replies, corrections and feedback, the cost of a conversation, and the Celery worker running the feedback job. `app/tasks/tutor.py` is at 0 percent coverage for that reason.
 
+## Phase 6 results and what they cover
+
+Source: GitHub Actions on pull request #7 (`phase-6-learning`).
+
+| Suite | Result |
+|---|---|
+| Backend (unit, contract and integration, real PostgreSQL 16) | **571 passed**, 1 skipped, 91 percent line coverage |
+| Migrations `0001` to `0008` | Upgrade, downgrade to base, upgrade again, `alembic check`: clean |
+| Frontend (Vitest, 36 files) | **307 passed** |
+
+- *Pure unit tests (25):* SM-2 (first and second intervals, growth by the ease, a failure restarting without touching the ease, the ease floor, quality bounds, status and due date), time zones for a day (Dhaka, Los Angeles, New York, the daylight-saving morning, unknown zones, naive times refused), streaks (consecutive days, surviving until a whole day is missed, longest run, weeks starting on Monday), mistake categories and patterns, and the daily plan (every task has a reason, fits the time, always at least one, mock-test rules, finished tasks, weekday rotation).
+- *Integration tests against PostgreSQL* (`test_learning.py`, 31 tests): adding, editing and deleting words, duplicates in any case, the plan's size limit, **another learner gets 404 on every word route**, reviews following SM-2 and being recorded, words becoming due again only after their interval, becoming learned after a run of good reviews, quality bounds, the quiz (needs four words, marks answers, hides nothing it should not), AI-written meanings (labelled, charged, given back on failure, "not a word" refused, the word fenced as data), patterns grouping and repeats, one saved mistake per source, unknown kinds filed as "other", exercises (need mistakes first, answers hidden until handed in, scored, handed in once, wrong shape refused, another learner refused, a bad exercise rejected with the request given back), tutor corrections and mock-test issues reaching the coach, the streak growing and breaking, **the day being the learner's own time zone**, a tutor turn counting as practice, the plan's reasons, export, and account deletion.
+- *Frontend:* the notebook (empty, list, add, suggest, duplicate error, delete after confirming), flashcard review (answer hidden until asked, each button's quality, done), quiz (marking, explaining a wrong answer, score, the server's "add more words" message), grammar coach (empty, grouped with repeats flagged, an exercise from start to result, a failure message), daily practice (streak, reasons, done tasks, no invented streak), and axe-core on each.
+
+**Defects found by CI in Phase 6, all fixed.**
+- An expected interval in a test used the old ease. SM-2 uses the ease after the current answer, which the module now says.
+- Two typing mistakes (`mypy`) in the notebook counts.
+- A delete button's accessible name was built from two text pieces and could not be matched. It now has an explicit label, which is also better for screen readers.
+
+**What these tests do not show.** Any real model output (meanings, exercises, mistake categories), SM-2 on real learners, and use with a keyboard or screen reader beyond the automated rules.
+
 ## Not yet tested (later phases)
 
 Payment webhooks, quota enforcement endpoints, end-to-end browser journey, load tests, accessibility audit with assistive technology, and the restore drill.
