@@ -410,3 +410,29 @@
 .turn-row:last-child {
   border-bottom: 0;
 }
+
+/* ---- AI speaking tutor ----------------------------------------------------------------- */
+.tutor-log {
+  max-height: 55vh;
+  overflow-y: auto;
+}
+
+.tutor-message {
+  padding: 0.6rem 0.85rem;
+  margin-bottom: 0.6rem;
+  border-radius: var(--sm-radius);
+  max-width: 85%;
+}
+
+.tutor-message-user {
+  margin-left: auto;
+  background: #eef2ff;
+}
+
+.tutor-message-tutor {
+  background: #f1f5f9;
+}
+
+.tutor-corrections {
+  padding-left: 1.1rem;
+}

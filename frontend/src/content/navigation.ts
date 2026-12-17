@@ -23,7 +23,7 @@ export const APP_MODULES: ReadonlyArray<ModuleInfo> = [
     id: 'tutor',
     label: 'AI Speaking Tutor',
     path: '/app/tutor',
-    phase: 5,
+    phase: null,
     summary: 'Speak with an AI tutor and get corrections that fit your level.',
     willInclude: ['Nine conversation modes, from casual chat to job interviews', 'Instant corrections or a full report at the end', 'Spoken replies in a British or American voice'],
   },
