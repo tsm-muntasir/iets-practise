@@ -29,8 +29,10 @@ celery_app.conf.update(
         "accounts-purge": {"task": "accounts.purge", "schedule": 3600.0},
         # Every two minutes: apply exam deadlines, queue missing reports, delete expired audio.
         "ielts-sweep": {"task": "ielts.sweep", "schedule": 120.0},
+        # Every five minutes: end idle tutor conversations and queue feedback that was never made.
+        "tutor-sweep": {"task": "tutor.sweep", "schedule": 300.0},
     },
-    imports=("app.tasks.maintenance", "app.tasks.ielts"),
+    imports=("app.tasks.maintenance", "app.tasks.ielts", "app.tasks.tutor"),
 )
 
 

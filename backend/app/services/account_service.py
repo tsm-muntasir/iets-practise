@@ -28,6 +28,7 @@ from app.core.tokens import hash_token
 from app.models.identity import AuditLog, AuthSession, AuthToken, OAuthAccount, User
 from app.models.practice import IeltsMockTest, IeltsTestTurn, SpeakingEvaluation, SpeakingRecording
 from app.models.practice import Transcript as TranscriptRow
+from app.models.tutor import ConversationMessage, TutorSession
 from app.repositories.users import AuthRepository, UserRepository
 from app.services.auth_service import ClientInfo
 from app.services.email import (
@@ -219,6 +220,57 @@ class AccountService:
             )
         return out
 
+    async def _export_tutor(
+        self, user_id: uuid.UUID, iso: Callable[[datetime | None], str | None]
+    ) -> list[dict[str, Any]]:
+        sessions = (
+            (
+                await self.db.execute(
+                    select(TutorSession)
+                    .where(TutorSession.user_id == user_id)
+                    .order_by(TutorSession.started_at)
+                    .limit(1000)
+                )
+            )
+            .scalars()
+            .all()
+        )
+        out: list[dict[str, Any]] = []
+        for ts in sessions:
+            messages = (
+                (
+                    await self.db.execute(
+                        select(ConversationMessage)
+                        .where(ConversationMessage.tutor_session_id == ts.id)
+                        .order_by(ConversationMessage.seq)
+                    )
+                )
+                .scalars()
+                .all()
+            )
+            out.append(
+                {
+                    "id": str(ts.id),
+                    "started_at": iso(ts.started_at),
+                    "mode": ts.mode,
+                    "topic": ts.topic,
+                    "level": ts.level,
+                    "feedback_mode": ts.feedback_mode,
+                    "status": ts.status,
+                    "messages": [
+                        {
+                            "role": m.role,
+                            "content": m.content,
+                            "input_mode": m.input_mode,
+                            "corrections": m.corrections,
+                        }
+                        for m in messages
+                    ],
+                    "feedback_report": ts.report,
+                }
+            )
+        return out
+
     async def export_data(self, user: User, client: ClientInfo) -> dict[str, Any]:
         await self._limit(f"export:{user.id}", self.s.rl_export_user)
         profile = await self.users.get_profile(user.id)
@@ -300,6 +352,7 @@ class AccountService:
             ],
             "activity_log": [{"at": iso(a.created_at), "action": a.action, "ip": a.ip} for a in audit],
             "ielts_mock_tests": await self._export_mock_tests(user.id, iso),
+            "tutor_conversations": await self._export_tutor(user.id, iso),
             "not_included_yet": [
                 "the audio files of your recordings (transcripts and scores are included)",
                 "vocabulary and progress (not built yet)",

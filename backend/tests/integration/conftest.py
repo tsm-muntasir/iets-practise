@@ -128,6 +128,13 @@ def clock():
 
 
 @pytest.fixture
+def fake_tts():
+    from tests.support.fakes import FakeTTS
+
+    return FakeTTS()
+
+
+@pytest.fixture
 def storage(tmp_path):
     from app.storage.local import LocalStorage
 
@@ -143,7 +150,15 @@ def jobs():
 
 @pytest.fixture
 def app_state(
-    test_settings, engine: AsyncEngine, emails: CapturingEmailSender, fake_llm, fake_stt, storage, jobs, clock
+    test_settings,
+    engine: AsyncEngine,
+    emails: CapturingEmailSender,
+    fake_llm,
+    fake_stt,
+    fake_tts,
+    storage,
+    jobs,
+    clock,
 ):
     """The mock test runs its report in this process (InlineJobQueue), against scripted providers."""
     from sqlalchemy.ext.asyncio import async_sessionmaker
@@ -153,6 +168,7 @@ def app_state(
     from app.core.kv import InMemoryKeyValueStore
     from app.core.rate_limit import InMemoryRateLimiter
     from app.services.evaluation_service import EvaluationService
+    from app.services.tutor_service import TutorReportService
 
     factory = async_sessionmaker(engine, expire_on_commit=False)
     gateway = AIGateway(session_factory=factory, llm=fake_llm)
@@ -162,6 +178,11 @@ def app_state(
         await service.run(test_id, last_attempt=True)
 
     jobs.runner = run_report
+
+    async def run_tutor_report(session_id) -> None:  # noqa: ANN001
+        await TutorReportService(factory, gateway=gateway).run(session_id, last_attempt=True)
+
+    jobs.tutor_runner = run_tutor_report
     return AppState(
         settings=test_settings,
         session_factory=factory,
@@ -171,6 +192,7 @@ def app_state(
         http=httpx.AsyncClient(),
         gateway=gateway,
         stt=fake_stt,
+        tts=fake_tts,
         storage=storage,
         jobs=jobs,
         clock=clock,

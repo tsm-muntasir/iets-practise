@@ -48,7 +48,14 @@ import struct  # noqa: E402
 import wave  # noqa: E402
 from datetime import UTC, datetime, timedelta  # noqa: E402
 
-from app.speech.interfaces import AudioInput, Locale, STTCapabilities, Transcript, WordTiming  # noqa: E402
+from app.speech.interfaces import (  # noqa: E402
+    AudioInput,
+    AudioOutput,
+    Locale,
+    STTCapabilities,
+    Transcript,
+    WordTiming,
+)
 
 DEFAULT_ANSWER = (
     "I usually go to the market on Saturdays because it is cheaper and the people are friendly there "
@@ -108,3 +115,19 @@ def make_wav(seconds: float = 3.0, rate: int = 8000) -> bytes:
         w.setframerate(rate)
         w.writeframes(b"".join(struct.pack("<h", 800 if (i // 20) % 2 else -800) for i in range(frames)))
     return buffer.getvalue()
+
+
+class FakeTTS:
+    """Returns fixed audio bytes, or raises. Records what it was asked to say."""
+
+    name = "fake-tts"
+
+    def __init__(self, error: Exception | None = None) -> None:
+        self.error = error
+        self.calls: list[tuple[str, str, str]] = []
+
+    async def synthesize(self, text: str, *, voice: str, locale: Locale) -> AudioOutput:
+        self.calls.append((text, voice, locale))
+        if self.error is not None:
+            raise self.error
+        return AudioOutput(data=b"ID3fake-speech", mime_type="audio/mpeg", voice=voice or "default")
