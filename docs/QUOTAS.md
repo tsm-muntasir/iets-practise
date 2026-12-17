@@ -76,6 +76,10 @@ UTC day boundaries are used (not the learner's timezone) so that changing a time
 4. Record each change and the data behind it in `docs/DEVELOPMENT_PROGRESS.md`.
 
 
+## 8c. Learning modules (Phase 6)
+
+A suggested meaning for a word, and a set of grammar exercises, each take one `ai_text_requests` and give it back if the model fails or returns something unusable. Reviewing, quizzes, patterns and the daily plan call no model and cost the learner nothing. The notebook size follows the plan's `vocabulary_notebook_limit` (100 on Free).
+
 ## 8b. Tutor (Phase 5)
 
 A **spoken** turn takes the measured length of the recording (whole seconds, at least one) from the daily `speaking_seconds` allowance before anything is transcribed. It is given back if transcription fails, if nothing was heard, or if the model fails. A **typed** turn takes one `ai_text_requests`. The tutor's opening message takes one `ai_text_requests` too. Summaries of older turns and the end-of-session feedback are not charged to the learner, but they are logged and count towards the monthly cost ceiling. Replies read aloud are not charged. They are rate limited (120 an hour per learner, provisional).

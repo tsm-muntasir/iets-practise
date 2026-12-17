@@ -146,7 +146,7 @@ describe('VocabularyPage', () => {
     api.deleteWord.mockResolvedValue(undefined)
     const user = userEvent.setup()
     renderAt('/app/vocabulary')
-    await user.click(await screen.findByRole('button', { name: /Delete\s+ubiquitous/ }))
+    await user.click(await screen.findByRole('button', { name: 'Delete ubiquitous' }))
     expect(api.deleteWord).not.toHaveBeenCalled()
     await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Delete word' }))
     await waitFor(() => expect(api.deleteWord).toHaveBeenCalledWith('w1'))

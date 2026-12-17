@@ -168,8 +168,13 @@ export function VocabularyPage() {
                           <td>{STATUS_LABELS[w.status]}</td>
                           <td>{describeDue(w, new Date())}</td>
                           <td className="text-end">
-                            <button type="button" className="btn btn-sm btn-link text-danger" onClick={() => setRemoving(w)}>
-                              Delete<span className="visually-hidden"> {w.word}</span>
+                            <button
+                              type="button"
+                              className="btn btn-sm btn-link text-danger"
+                              aria-label={`Delete ${w.word}`}
+                              onClick={() => setRemoving(w)}
+                            >
+                              Delete
                             </button>
                           </td>
                         </tr>

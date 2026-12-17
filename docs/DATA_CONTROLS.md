@@ -63,3 +63,8 @@ Deletion grace period, audit log retention, how long payment records must be kep
 - A learner can delete a whole conversation (messages, transcripts and feedback) from the conversation page.
 - Conversations and their feedback are in the data export under `tutor_conversations`, and are deleted with the account.
 - The speech and language providers receive the audio and the text for each turn. Their own retention terms apply and must be reviewed before launch.
+
+## Learning modules (Phase 6)
+
+- The vocabulary notebook, every review, the grammar mistakes (the learner's own words, quoted) and the practice days are in the data export (`vocabulary`, `grammar_mistakes`, `practice_days`) and are deleted with the account.
+- A learner can delete a word, with its review history. There is no way yet to delete an individual grammar mistake or a practice day. Deleting the tutor conversation or mock test they came from does not remove the mistakes already filed from it.

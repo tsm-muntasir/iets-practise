@@ -133,6 +133,8 @@ The tables above are the design. These are the differences in what was built, an
 
 **vocabulary_reviews** : id PK, user_vocabulary_id FK cascade, user_id FK, quality (`0..5`), interval_before, interval_after, reviewed_at. IX `(user_id, reviewed_at)`. Feeds the vocabulary-growth chart, and makes the scheduler auditable.
 
+**As built in Phase 6 (migration `0008_learning`).** `user_vocabulary` holds the learner's own words with the SM-2 state (`ease`, `interval_days`, `repetitions`, `lapses`, `due_at`) and `status` (`new|learning|learned`), unique on `(user_id, word_key)`. `vocabulary_reviews` records every review. There is **no shared dictionary table** (`vocabulary_items`): each learner's notebook is self-contained. `grammar_errors` holds mistakes quoted from tutor conversations and mock tests, with a `category` and a unique `(user_id, source, source_id, said_key)` so the same mistake from the same source is stored once. `grammar_exercise_sets` stores the generated exercises with their answers, and the learner's answers and score once handed in. `practice_activity` counts, per learner, per calendar day in the learner's own time zone and per kind of practice, what they did. It feeds the streak and today's plan, and **replaces the `daily_challenges` and `challenge_completions` tables in the design, which were not built.**
+
 ### 3.7 Daily practice, goals, progress, engagement (Phases 6-7)
 
 **exercises** (admin-managed bank) : id PK, type (`grammar|vocabulary|sentence_construction|listening|pronunciation|speaking_prompt|ielts_question`), difficulty, tags text[], payload jsonb, status, created_by?, created_at, updated_at. IX GIN `(tags)`, `(type, difficulty, status)`.
