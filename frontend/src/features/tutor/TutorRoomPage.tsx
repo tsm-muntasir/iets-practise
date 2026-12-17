@@ -223,7 +223,8 @@ export function TutorRoomPage() {
       {voiceProblem && <Alert kind="info">{voiceProblem}</Alert>}
 
       <Card>
-        <ol className="tutor-log list-unstyled mb-0" role="log" aria-label="Conversation" aria-live="polite">
+        <div className="tutor-log" role="log" aria-label="Conversation" aria-live="polite">
+          <ol className="list-unstyled mb-0">
           {session.messages.map((m) => (
             <MessageItem key={m.seq} message={m} playing={playing === m.seq} canPlay={voiceOut} onPlay={() => void play(m.seq)} />
           ))}
@@ -232,8 +233,9 @@ export function TutorRoomPage() {
               <Spinner label={sending === 'voice' ? 'Listening to what you said' : 'The tutor is thinking'} />
             </li>
           )}
-          <li ref={endRef} aria-hidden="true" />
-        </ol>
+            <li ref={endRef} aria-hidden="true" />
+          </ol>
+        </div>
       </Card>
 
       {open && (

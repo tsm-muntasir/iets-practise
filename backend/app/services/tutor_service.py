@@ -423,7 +423,7 @@ class TutorService:
 
         ts = await self._active(user_id, session_id)
         seconds = speaking_seconds_for(duration_ms)
-        source = f"tutor:{ts.id}:{uuid.uuid4().hex}"
+        source = f"tutor:{uuid.uuid4().hex}"
         async with self.factory() as quota_db:  # its own session: reserving commits
             await QuotaService(quota_db, self.clock).reserve(
                 user_id, Feature.SPEAKING_SECONDS, seconds, source_type="tutor_turn", source_id=source
@@ -518,7 +518,7 @@ class TutorService:
             history=history,
             message=learner_text,
             charge=Feature.AI_TEXT_REQUESTS if speaking is None else None,
-            source_id=f"tutor:{ts.id}:{uuid.uuid4().hex}",
+            source_id=f"tutor:{uuid.uuid4().hex}",
         )
 
         now = self.clock()
