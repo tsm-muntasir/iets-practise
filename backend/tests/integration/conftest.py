@@ -17,6 +17,21 @@ from sqlalchemy.ext.asyncio import AsyncEngine, create_async_engine
 from tests.conftest import BACKEND_DIR, TEST_DATABASE_URL
 
 
+def _reseed_question_bank(sync_connection) -> None:  # noqa: ANN001
+    import importlib.util
+
+    from alembic.migration import MigrationContext
+    from alembic.operations import Operations
+
+    path = BACKEND_DIR / "migrations" / "versions" / "0006_seed_ielts_content.py"
+    spec = importlib.util.spec_from_file_location("seed_ielts_content", path)
+    assert spec and spec.loader
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    with Operations.context(MigrationContext.configure(sync_connection)):
+        module.upgrade()
+
+
 @pytest.fixture(scope="session")
 def migrated_database() -> str:
     """Rebuild the schema from migrations, so tests also prove the migrations work."""
@@ -38,6 +53,9 @@ async def engine(migrated_database: str) -> AsyncIterator[AsyncEngine]:
         await conn.execute(
             text("TRUNCATE users, webhook_events, plan_prices, ai_usage_logs, system_settings CASCADE")
         )
+        # The question bank has a created_by column that points at users, so the line above empties it too.
+        # Put the seed content back, exactly as the migration writes it.
+        await conn.run_sync(_reseed_question_bank)
     yield eng
     await eng.dispose()
 
@@ -96,15 +114,54 @@ def fake_llm():
 
 
 @pytest.fixture
-def app_state(test_settings, engine: AsyncEngine, emails: CapturingEmailSender, fake_llm):
+def fake_stt():
+    from tests.support.fakes import FakeSTT
+
+    return FakeSTT()
+
+
+@pytest.fixture
+def clock():
+    from tests.support.fakes import FakeClock
+
+    return FakeClock()
+
+
+@pytest.fixture
+def storage(tmp_path):
+    from app.storage.local import LocalStorage
+
+    return LocalStorage(tmp_path / "recordings")
+
+
+@pytest.fixture
+def jobs():
+    from app.tasks.jobs import InlineJobQueue
+
+    return InlineJobQueue()
+
+
+@pytest.fixture
+def app_state(
+    test_settings, engine: AsyncEngine, emails: CapturingEmailSender, fake_llm, fake_stt, storage, jobs, clock
+):
+    """The mock test runs its report in this process (InlineJobQueue), against scripted providers."""
     from sqlalchemy.ext.asyncio import async_sessionmaker
 
     from app.ai.gateway import AIGateway
     from app.api.deps import AppState
     from app.core.kv import InMemoryKeyValueStore
     from app.core.rate_limit import InMemoryRateLimiter
+    from app.services.evaluation_service import EvaluationService
 
     factory = async_sessionmaker(engine, expire_on_commit=False)
+    gateway = AIGateway(session_factory=factory, llm=fake_llm)
+
+    async def run_report(test_id) -> None:  # noqa: ANN001
+        service = EvaluationService(factory, gateway=gateway, stt=fake_stt, storage=storage)
+        await service.run(test_id, last_attempt=True)
+
+    jobs.runner = run_report
     return AppState(
         settings=test_settings,
         session_factory=factory,
@@ -112,7 +169,11 @@ def app_state(test_settings, engine: AsyncEngine, emails: CapturingEmailSender, 
         kv=InMemoryKeyValueStore(),
         email=emails,
         http=httpx.AsyncClient(),
-        gateway=AIGateway(session_factory=factory, llm=fake_llm),
+        gateway=gateway,
+        stt=fake_stt,
+        storage=storage,
+        jobs=jobs,
+        clock=clock,
     )
 
 

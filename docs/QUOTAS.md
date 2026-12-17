@@ -76,11 +76,19 @@ UTC day boundaries are used (not the learner's timezone) so that changing a time
 4. Record each change and the data behind it in `docs/DEVELOPMENT_PROGRESS.md`.
 
 
+## 8a. Mock tests (Phase 4)
+
+A mock test is charged when it starts (`source_type=mock_test`, `source_id=<test id>`), using the same atomic reserve as every other allowance. Starting is refused with nothing charged when speech recognition, the AI model or storage is not set up, when the learner already has a test running, or when the allowance is used up.
+
+Given back automatically: a provider failure while making the report (speech recognition, the model, or storage), an evaluation whose evidence could not be verified after one retry, and the monthly cost ceiling being reached. **Not** given back: leaving the test, being idle for 10 minutes, or giving too little speech to score (fewer than 3 answers or 100 words). These two thresholds and the 10 minutes are my provisional choices, not tested against real learners.
+
+Audio recorded in a mock test is **not** counted against the daily speaking minutes. The mock test has its own monthly allowance.
+
 ## 8. Implementation status (Phase 3)
 
 Built: atomic reserve and idempotent refund (`app/repositories/quota.py`), resolution of plan, then override, then global cap (`app/services/plan_service.py`, cap key `entitlement_caps` in `system_settings`), UTC period keys, `GET /usage/allowances`, the Subscription page card, and the per-user monthly cost ceiling.
 
-Enforced today: `ai_text_requests` (every gateway call that passes a user and a charge). Defined and ready but not yet consumed by a feature: `speaking_seconds` (Phase 4 and 5 will charge server-measured audio seconds) and `mock_tests` (Phase 4 will charge at test start and refund on provider failure). `max_concurrent_sessions` is stored but not enforced until sessions exist.
+Enforced today: `ai_text_requests` (every gateway call that passes a user and a charge). Enforced from Phase 4: `mock_tests`. Defined and ready but not yet consumed by a feature: `speaking_seconds` (Phase 5 will charge server-measured audio seconds). `max_concurrent_sessions` is stored but not enforced until sessions exist.
 
 The cost ceiling only has an effect once prices are configured, because calls without a known price count as unknown, not zero. The admin pricing endpoint warns while the table is empty.
 

@@ -15,6 +15,11 @@ ENV PATH="/opt/venv/bin:$PATH" \
     PYTHONDONTWRITEBYTECODE=1
 # Run as an unprivileged user.
 RUN groupadd --system --gid 10001 app && useradd --system --uid 10001 --gid app --home /app --shell /usr/sbin/nologin app
+# ffprobe and ffmpeg measure how long an uploaded recording really is. The learner's claim is never trusted.
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends ffmpeg \
+    && rm -rf /var/lib/apt/lists/* \
+    && mkdir -p /data/storage && chown app:app /data/storage
 WORKDIR /app
 COPY --from=builder /opt/venv /opt/venv
 COPY --chown=app:app alembic.ini ./

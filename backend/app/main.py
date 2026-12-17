@@ -15,7 +15,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from app.ai.factory import build_llm
 from app.ai.gateway import AIGateway
 from app.api.deps import AppState
-from app.api.v1 import admin, auth, health, public, usage, users
+from app.api.v1 import admin, auth, health, ielts, public, usage, users
 from app.core.config import Settings, get_settings
 from app.core.db import create_engine, create_session_factory
 from app.core.errors import AppError, error_body, map_provider_error
@@ -26,6 +26,9 @@ from app.core.provider_status import ProviderState, evaluate_all
 from app.core.rate_limit import RedisRateLimiter
 from app.middleware.request_context import RequestContextMiddleware
 from app.services.email import build_email_sender
+from app.speech.factory import build_stt
+from app.storage.factory import build_storage
+from app.tasks.jobs import CeleryJobQueue
 
 log = logging.getLogger("app")
 
@@ -51,6 +54,9 @@ def create_app(settings: Settings | None = None, state: AppState | None = None) 
                 email=build_email_sender(settings),
                 http=http,
                 gateway=AIGateway(session_factory=factory, llm=build_llm(settings, http)),
+                stt=build_stt(settings, http),
+                storage=build_storage(settings),
+                jobs=CeleryJobQueue(),
             )
             closers = [http.aclose, redis.aclose, engine.dispose]
         for status in evaluate_all(settings.provider_settings(), settings.app_env).values():
@@ -139,6 +145,7 @@ def create_app(settings: Settings | None = None, state: AppState | None = None) 
     app.include_router(admin.router, prefix=prefix)
     app.include_router(public.router, prefix=prefix)
     app.include_router(usage.router, prefix=prefix)
+    app.include_router(ielts.router, prefix=prefix)
     return app
 
 

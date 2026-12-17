@@ -14,6 +14,9 @@ x-backend: &backend
     target: runtime
   image: speakmaster-backend:${IMAGE_TAG:-local}
   env_file: ${ENV_FILE:-.env}
+  environment:
+    # Where recordings go when STORAGE_BACKEND=local. The API and the worker share this volume.
+    STORAGE_LOCAL_DIR: /data/storage
   restart: unless-stopped
   networks: [internal]
 
@@ -60,6 +63,8 @@ services:
 
   api:
     <<: *backend
+    volumes:
+      - recordings:/data/storage
     depends_on:
       migrate: { condition: service_completed_successfully }
       redis: { condition: service_healthy }
@@ -67,6 +72,8 @@ services:
   worker:
     <<: *backend
     command: ["celery", "-A", "app.tasks.celery_app", "worker", "--loglevel=INFO", "--concurrency=2", "-Q", "default"]
+    volumes:
+      - recordings:/data/storage
     healthcheck:
       test: ["CMD-SHELL", "celery -A app.tasks.celery_app inspect ping -d celery@$$HOSTNAME --timeout 5 | grep -q pong"]
       interval: 30s
@@ -92,3 +99,5 @@ networks:
 volumes:
   pgdata: {}
   redisdata: {}
+  # Recordings when STORAGE_BACKEND=local. Back this volume up: it holds learners' audio.
+  recordings: {}

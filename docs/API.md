@@ -1,4 +1,4 @@
-# API Reference (Phases 1 and 2)
+# API Reference (Phases 1 to 4)
 
 Base path `/api/v1`. JSON in, JSON out. In development, interactive docs are served at `/api/docs` (disabled in staging and production). This file lists what exists today. It is updated whenever endpoints change.
 
@@ -84,7 +84,37 @@ All admin routes need a database-granted permission. Anonymous callers get `401`
 | `PUT /admin/system/ai-pricing` | `admin:system:write` | Replace the price table. Validated, audit-logged. `422 invalid_pricing` |
 | `GET /admin/system/providers` | `admin:system:read` | State of each AI and speech provider: `configured`, `not_configured` (with the names of missing settings, never values), `disabled`, `dev_fallback` |
 
+## IELTS mock test (Phase 4)
+
+All routes need a signed-in user. Starting a test and sending audio also need a confirmed email. Another learner's test, recording or report always answers `404 test_not_found` (or `recording_not_found`), the same as a test that does not exist.
+
+| Route | What it does |
+|---|---|
+| `GET /ielts/status` | `{available, missing[], minimum_audio_ms}`. `missing` names what is not set up (`speech_recognition`, `ai_model`, `recording_storage`), never a setting or a value |
+| `POST /ielts/tests` | Start a test. Body `{module, accent?}`. Takes one mock test from the allowance. 201 with the test view. 503 `exam_unavailable` (nothing charged), 402 `quota_exceeded`, 409 `test_in_progress` (`details.test_id`) |
+| `GET /ielts/tests` | The learner's tests, newest first, with the estimated band and label when there is one |
+| `GET /ielts/tests/{id}` | The test view. Applies any deadlines that have passed, so it is always current |
+| `PATCH /ielts/tests/{id}/notes` | Part 2 notes, up to 2000 characters. 409 `wrong_phase` outside Part 2 |
+| `POST /ielts/tests/{id}/speaking/start` | End preparation early and start the speaking clock |
+| `PUT /ielts/tests/{id}/turns/{seq}/audio` | The recording for the current question, as the raw request body with its audio `Content-Type` |
+| `POST /ielts/tests/{id}/leave` | Stop the test. No report, no refund |
+| `GET /ielts/tests/{id}/report` | `status`: `not_ready`, `pending`, `processing`, `ready`, `failed` or `abandoned`. When ready: the evaluation, the signals and every question with its transcript |
+| `GET` / `DELETE /ielts/tests/{id}/turns/{seq}/audio` | Play or delete one's own recording. Delete keeps the transcript and the report. 404 `recording_deleted` afterwards |
+
+The test view holds the current question, the cue card during Part 2, progress counts, `server_time`, `phase_deadline_at` and `seconds_left`. It never holds a question that has not been asked yet. The browser draws its countdown against `server_time`, and the server alone decides when a question has run out.
+
+| Code | Status | Meaning |
+|---|---|---|
+| `exam_unavailable` | 503 | Speech recognition, the AI model or recording storage is not set up, or the audio tools are down |
+| `test_in_progress` | 409 | One test at a time. Enforced by a database index |
+| `wrong_turn`, `already_answered`, `too_late`, `no_open_question`, `wrong_phase`, `test_finished` | 409 | The request does not fit the state of the test. `too_late` means the question ran out of time and was skipped |
+| `audio_invalid` | 415 | Not a supported audio type, or the bytes are not the type they claim to be |
+| `audio_empty`, `audio_too_short`, `audio_too_long`, `audio_unreadable` | 422 | Checked from the file itself. The client's claimed duration is never used |
+| `audio_too_large` | 413 | Over `MAX_AUDIO_BYTES` |
+
 ## Background jobs
+
+`ielts.evaluate` (queued when a test finishes) transcribes each answer, measures the transcript, runs the evaluation and saves the report. It retries with a growing delay when a provider is struggling, and after the last attempt it marks the report failed and gives the allowance back. `ielts.sweep` (beat, every two minutes) moves on tests nobody is looking at, queues reports that were never queued, and deletes recordings past their retention date.
 
 `accounts.purge` (Celery beat, hourly) permanently deletes accounts whose grace period has ended, and removes login sessions that expired more than 30 days ago and one-time tokens more than 7 days after use or expiry.
 
@@ -101,4 +131,4 @@ All admin routes need a database-granted permission. Anonymous callers get `401`
 
 ## Not built yet
 
-Listed in the roadmap: IELTS tests, speaking, tutor, pronunciation, vocabulary, analytics, subscriptions, usage allowances, remaining admin routes.
+Listed in the roadmap: tutor, pronunciation, vocabulary, analytics, subscriptions and payments, remaining admin routes.

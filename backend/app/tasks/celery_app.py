@@ -27,8 +27,10 @@ celery_app.conf.update(
     beat_schedule={
         # Hourly, so a deletion happens soon after its grace period ends.
         "accounts-purge": {"task": "accounts.purge", "schedule": 3600.0},
+        # Every two minutes: apply exam deadlines, queue missing reports, delete expired audio.
+        "ielts-sweep": {"task": "ielts.sweep", "schedule": 120.0},
     },
-    imports=("app.tasks.maintenance",),
+    imports=("app.tasks.maintenance", "app.tasks.ielts"),
 )
 
 

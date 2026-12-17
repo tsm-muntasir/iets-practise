@@ -1,7 +1,8 @@
 """FastAPI dependencies: database session, client info, authentication, authorisation, CSRF."""
 
 from collections.abc import AsyncIterator, Callable, Coroutine
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from datetime import datetime
 from typing import Annotated, Any
 
 import httpx
@@ -22,8 +23,14 @@ from app.models.identity import User
 from app.repositories.users import UserRepository
 from app.services.auth_service import AuthService, ClientInfo
 from app.services.email import EmailSender
+from app.services.exam_service import AudioProbe, ExamService
 from app.services.google_oauth import IdTokenVerifier, verify_google_id_token
+from app.services.quota_service import utcnow
 from app.services.user_service import UserService
+from app.speech.interfaces import SpeechToTextProvider
+from app.speech.probe import measure_duration_ms
+from app.storage.interfaces import ObjectStorage
+from app.tasks.jobs import CeleryJobQueue, JobQueue
 
 _bearer = HTTPBearer(auto_error=False)
 
@@ -38,6 +45,12 @@ class AppState:
     http: httpx.AsyncClient
     google_id_token_verifier: IdTokenVerifier = verify_google_id_token
     gateway: AIGateway | None = None
+    stt: SpeechToTextProvider | None = None
+    storage: ObjectStorage | None = None
+    jobs: JobQueue = field(default_factory=CeleryJobQueue)
+    probe: AudioProbe = measure_duration_ms
+    # Tests replace this to move time. Production uses the real clock.
+    clock: Callable[[], datetime] = utcnow
 
 
 def get_state(request: Request) -> AppState:
@@ -75,6 +88,20 @@ def get_user_service(db: Db) -> UserService:
     return UserService(db)
 
 
+def get_exam_service(db: Db, state: State) -> ExamService:
+    return ExamService(
+        db,
+        settings=state.settings,
+        gateway=state.gateway,
+        stt=state.stt,
+        storage=state.storage,
+        jobs=state.jobs,
+        probe=state.probe,
+        clock=state.clock,
+    )
+
+
+ExamSvc = Annotated[ExamService, Depends(get_exam_service)]
 AuthSvc = Annotated[AuthService, Depends(get_auth_service)]
 UserSvc = Annotated[UserService, Depends(get_user_service)]
 

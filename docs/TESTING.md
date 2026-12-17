@@ -59,6 +59,33 @@ Source: GitHub Actions on pull request #4 (`phase-3-ai-foundation`), all jobs gr
 - A malformed provider reply (`"message": null`) raised `AttributeError` instead of a clean provider error.
 - A test changed the seeded Free plan and did not restore it, which broke three unrelated tests. It now restores it in a `finally`.
 
+## Phase 4 results and what they cover
+
+Source: GitHub Actions on pull request #5 (`phase-4-ielts-exam`), all jobs green.
+
+| Suite | Result |
+|---|---|
+| Backend (unit, contract and integration, real PostgreSQL 16) | **449 passed**, 1 skipped |
+| Migrations `0001` to `0006` | Upgrade, downgrade to base, upgrade again, `alembic check`: clean |
+| Backend lint, format and `mypy app` (102 files) | Clean |
+| Frontend (Vitest, 32 files) | **249 passed** |
+| Frontend `tsc` strict, ESLint, production build | Clean |
+
+**Coverage: 90 percent** (the last run, with `concurrency = ["greenlet", "thread"]` set in `pyproject.toml`). Earlier phases reported 81 percent, and the same code read 82 percent before this setting. Those figures were too low for database code, because coverage did not follow SQLAlchemy's greenlets, so the new figure is not comparable with the old ones. The exam and evaluation services are at 90 percent and 91 percent. **Not exercised by any test:** the Celery task wrappers (`app/tasks/ielts.py`, `app/tasks/context.py`), so the real queue, the retry delays and the worker's wiring of providers have never run; the provider and storage factories; and the `ffmpeg` decode fallback for recordings without a duration in the header.
+
+- *Pure unit tests* (only `pytest` needed): the exam state machine (timers, grace, skips, idle, early start, leaving, many deadlines crossed at once), question selection (no repeats, topic grouping, fallbacks), speech signals, quote matching, audio sniffing and WAV duration, ffmpeg and ffprobe output parsing, evaluation rules (quote verification, joining answers so examiner gaps are not pauses, overall band from 3 or 4 criteria, warnings).
+- *Contract tests*: Deepgram over mocked HTTP (word timings in milliseconds, missing confidence stays missing, every error status, no vendor text, odd reply shapes), S3 through botocore's stubber, and `ffprobe` on a real WebM tone generated in CI. **These prove our code handles the documented shapes. They do not prove the vendors behave that way.**
+- *Integration tests against PostgreSQL* (`test_ielts_exam.py`, 41 tests): availability and refusal with nothing charged, one running test per learner, the allowance, a full test to a labelled report with pronunciation not assessed, scores stored per criterion, the prompt fences the transcript, invented quotes dropped, retry then rejection with refund, provider failure and speech-recognition failure refund and hide vendor text, too little speech not refunded, timer expiry, late upload, grace period, a vanished client, abandonment, leaving, the sweep, Part 2 flow, notes, every audio rejection, oversized upload, double answer, storage failure then retry, **another learner gets 404 on every route**, playback, deleting one recording, retention of 0 days, expired recordings (kept while still needed), requeue of lost jobs, account deletion removes files first and stops if it cannot, data export, history, and no repeated questions across tests.
+- *Frontend*: clock offset and countdown maths, recorder format choice and error messages, home page (unavailable, confirmation, allowance, running test, history), exam room (current question only, record and send, retry after failure, "too late", cue card and notes, leaving, redirect to report), report page (label and basis, pronunciation not assessed, evidence, three priorities, measured numbers, playback and delete, waiting, failed), and axe-core on each.
+
+**Defects found by CI in Phase 4, all fixed.**
+- A model column named `text` shadowed SQLAlchemy's `text()` inside its own class, which broke every import.
+- S3 download links were signed with an older scheme.
+- boto3 has no type information, so strict mypy failed.
+- Two frontend tests had not been updated for the mock test becoming a built module, and one had a typo in the expected wording.
+
+**What these tests do not show.** Any real provider, any real browser recording, any person using the exam room, the quality of the bands, and the timing of the whole report job under real latency.
+
 ## Not yet tested (later phases)
 
-AI provider contract tests, exam timing, audio upload validation, payment webhooks, quota enforcement endpoints, end-to-end browser journey, load tests, accessibility audit with assistive technology, and the restore drill.
+Payment webhooks, quota enforcement endpoints, end-to-end browser journey, load tests, accessibility audit with assistive technology, and the restore drill.

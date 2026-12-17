@@ -15,7 +15,7 @@ export const APP_MODULES: ReadonlyArray<ModuleInfo> = [
     id: 'ielts',
     label: 'IELTS Mock Test',
     path: '/app/ielts',
-    phase: 4,
+    phase: null,
     summary: 'A three-part IELTS Speaking practice test with a timed cue card and a written report.',
     willInclude: ['Part 1 interview, Part 2 cue card with one minute of preparation, Part 3 discussion', 'Recorded answers with a transcript', 'A report with estimated band scores, labelled as practice estimates'],
   },

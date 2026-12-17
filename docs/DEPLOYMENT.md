@@ -57,6 +57,15 @@ The `migrate` service runs `alembic upgrade head` on every `up`, and the API and
 
 `restore-postgres.sh <env> <dump>` restores into the running stack after an explicit confirmation. **Rehearse a restore on staging before launch.** An untested backup is a hope. Recordings live in object storage, so enable the provider's versioning or replication there.
 
+## Recordings
+
+Recordings go to the place chosen by `STORAGE_BACKEND`:
+
+- `local` (the default): a Docker volume named `recordings`, mounted at `/data/storage` in the API and the worker. It suits one server. **It holds learners' audio, so include it in your backups.** The app logs a warning in staging and production when it is used.
+- `s3`: set `S3_BUCKET`, `S3_REGION`, the keys, and `S3_ENDPOINT_URL` for a service other than Amazon S3. The bucket must be private. Enable versioning or replication on it.
+
+The backend image installs `ffmpeg`, which provides `ffprobe`. The server uses it to measure how long each recording really is. Without it, uploads in WebM, Ogg or MP4 are refused with a 503 (WAV still works). The worker runs the report job and the two-minute sweep, so it must be running for reports to appear.
+
 ## What is not covered yet
 
 Monitoring and alerting, log shipping, the upgrade and rollback runbook, firewall and SSH hardening details, secret rotation steps, and the production restore drill. These are Phase 10 deliverables.

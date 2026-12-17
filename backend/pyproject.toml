@@ -39,3 +39,13 @@ exclude = ["migrations/"]
 # Celery ships no type information.
 module = ["celery", "celery.*"]
 ignore_missing_imports = true
+
+[[tool.mypy.overrides]]
+# boto3 and botocore ship no type information. The storage layer is the only code that touches them.
+module = ["boto3", "boto3.*", "botocore", "botocore.*"]
+ignore_missing_imports = true
+
+[tool.coverage.run]
+# SQLAlchemy's async layer runs on greenlets. Without this, lines executed after a database await are
+# not recorded, and the coverage figure reads far too low.
+concurrency = ["greenlet", "thread"]

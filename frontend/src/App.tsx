@@ -11,6 +11,9 @@ import { LoginPage } from './features/auth/pages/LoginPage'
 import { RegisterPage } from './features/auth/pages/RegisterPage'
 import { ResetPasswordPage } from './features/auth/pages/ResetPasswordPage'
 import { VerifyEmailPage } from './features/auth/pages/VerifyEmailPage'
+import { ExamRoomPage } from './features/ielts/ExamRoomPage'
+import { IeltsHomePage } from './features/ielts/IeltsHomePage'
+import { ReportPage } from './features/ielts/ReportPage'
 import { OnboardingPage } from './features/onboarding/OnboardingPage'
 import { SettingsPage } from './features/settings/SettingsPage'
 import { SubscriptionPage } from './features/subscription/SubscriptionPage'
@@ -26,7 +29,7 @@ import { LegalPage } from './pages/public/LegalPage'
 import { PricingPage } from './pages/public/PricingPage'
 
 // Modules that exist as real pages get their own route. The rest share one honest "not available yet" page.
-const BUILT = new Set(['overview', 'subscription', 'settings'])
+const BUILT = new Set(['overview', 'subscription', 'settings', 'ielts'])
 
 export default function App() {
   return (
@@ -67,6 +70,9 @@ export default function App() {
               <Route path="/app" element={<AppHomePage />} />
               <Route path="/app/subscription" element={<SubscriptionPage />} />
               <Route path="/app/settings" element={<SettingsPage />} />
+              <Route path="/app/ielts" element={<IeltsHomePage />} />
+              <Route path="/app/ielts/:testId" element={<ExamRoomPage />} />
+              <Route path="/app/ielts/:testId/report" element={<ReportPage />} />
               {APP_MODULES.filter((m) => !BUILT.has(m.id)).map((m) => (
                 <Route key={m.id} path={m.path} element={<ModulePage module={m} />} />
               ))}
