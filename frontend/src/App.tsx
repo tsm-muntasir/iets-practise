@@ -15,6 +15,8 @@ import { ExamRoomPage } from './features/ielts/ExamRoomPage'
 import { IeltsHomePage } from './features/ielts/IeltsHomePage'
 import { ReportPage } from './features/ielts/ReportPage'
 import { OnboardingPage } from './features/onboarding/OnboardingPage'
+import { AnalyticsPage } from './features/analytics/AnalyticsPage'
+import { HistoryPage } from './features/analytics/HistoryPage'
 import { GrammarPage } from './features/grammar/GrammarPage'
 import { PracticePage } from './features/practice/PracticePage'
 import { VocabularyPage } from './features/vocabulary/VocabularyPage'
@@ -37,7 +39,7 @@ import { LegalPage } from './pages/public/LegalPage'
 import { PricingPage } from './pages/public/PricingPage'
 
 // Modules that exist as real pages get their own route. The rest share one honest "not available yet" page.
-const BUILT = new Set(['overview', 'subscription', 'settings', 'ielts', 'tutor', 'vocabulary', 'grammar', 'practice'])
+const BUILT = new Set(['overview', 'subscription', 'settings', 'ielts', 'tutor', 'vocabulary', 'grammar', 'practice', 'analytics', 'history'])
 
 export default function App() {
   return (
@@ -86,6 +88,8 @@ export default function App() {
               <Route path="/app/vocabulary/quiz" element={<VocabularyQuizPage />} />
               <Route path="/app/grammar" element={<GrammarPage />} />
               <Route path="/app/practice" element={<PracticePage />} />
+              <Route path="/app/analytics" element={<AnalyticsPage />} />
+              <Route path="/app/history" element={<HistoryPage />} />
               <Route path="/app/tutor" element={<TutorHomePage />} />
               <Route path="/app/tutor/:sessionId" element={<TutorRoomPage />} />
               <Route path="/app/tutor/:sessionId/feedback" element={<TutorFeedbackPage />} />

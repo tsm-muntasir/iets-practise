@@ -436,3 +436,103 @@
 .tutor-corrections {
   padding-left: 1.1rem;
 }
+
+/* ---- charts ------------------------------------------------------------------------------ */
+.chart {
+  margin: 0 0 1rem;
+}
+
+.chart-title {
+  font-weight: 600;
+  margin-bottom: 0.4rem;
+}
+
+.chart-svg {
+  width: 100%;
+  height: auto;
+  max-height: 280px;
+}
+
+.chart-empty {
+  padding: 1.25rem 0;
+  color: #475569;
+  margin: 0;
+}
+
+.chart-grid {
+  stroke: #e2e8f0;
+  stroke-width: 1;
+}
+
+.chart-axis {
+  font-size: 11px;
+  fill: #475569;
+}
+
+.chart-bar {
+  fill: #3b5bdb;
+}
+
+.chart-target {
+  stroke: #b42318;
+  stroke-width: 1.5;
+  stroke-dasharray: 6 4;
+}
+
+.chart-line path {
+  stroke-width: 2.5;
+}
+
+.chart-line-0 {
+  stroke: #3b5bdb;
+  fill: #3b5bdb;
+}
+
+.chart-line-1 {
+  stroke: #b45309;
+  fill: #b45309;
+}
+
+.chart-line-1 path {
+  stroke-dasharray: 8 4;
+}
+
+.chart-line-2 {
+  stroke: #15803d;
+  fill: #15803d;
+}
+
+.chart-line-2 path {
+  stroke-dasharray: 2 4;
+}
+
+.chart-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1rem;
+}
+
+.chart-key {
+  display: inline-block;
+  width: 1.25rem;
+  height: 0;
+  border-top: 3px solid currentColor;
+  vertical-align: middle;
+}
+
+.chart-table summary {
+  cursor: pointer;
+  font-size: 0.875rem;
+}
+
+.chart-key.chart-line-0 {
+  color: #3b5bdb;
+}
+
+.chart-key.chart-line-1 {
+  color: #b45309;
+}
+
+.chart-key.chart-line-2 {
+  color: #15803d;
+}
