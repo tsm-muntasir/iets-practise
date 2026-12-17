@@ -86,6 +86,29 @@ Source: GitHub Actions on pull request #5 (`phase-4-ielts-exam`), all jobs green
 
 **What these tests do not show.** Any real provider, any real browser recording, any person using the exam room, the quality of the bands, and the timing of the whole report job under real latency.
 
+## Phase 5 results and what they cover
+
+Source: GitHub Actions on pull request #6 (`phase-5-tutor`), all jobs green.
+
+| Suite | Result |
+|---|---|
+| Backend (unit, contract and integration, real PostgreSQL 16) | **516 passed**, 1 skipped, 90 percent line coverage |
+| Migrations `0001` to `0007` | Upgrade, downgrade to base, upgrade again, `alembic check`: clean |
+| Backend lint, format and `mypy app` (111 files) | Clean |
+| Frontend (Vitest, 34 files) | **281 passed** |
+| Frontend `tsc` strict, ESLint, production build | Clean |
+
+- *Pure unit tests:* the nine modes, level guidance, what the tutor is shown of the history, when and what to summarise, which corrections may be shown (must quote the learner, must change something, none in natural mode, at most three, no duplicates), and how a spoken turn is charged.
+- *Contract tests:* OpenAI text to speech over mocked HTTP (request shape, no accent claimed, every error status, no vendor text, empty body).
+- *Integration tests against PostgreSQL* (`test_tutor.py`, 43 tests): availability and refusal with nothing charged, nine modes match the request schema, level, accent and feedback mode from the profile, the topic and the learner's words fenced as data, one open conversation at a time and an idle one making room, a failed opening leaving nothing behind, typed turns, instant and natural corrections, empty and over-long messages, the text allowance stopping a turn before the model is called, a model failure giving the request back, spoken turns charged in measured seconds with the audio not kept, the speaking allowance stopping a turn before speech recognition, speech recognition failure, model failure after transcribing and "no speech" all giving the seconds back, every audio rejection charging nothing, the turn limit, ended conversations, **another learner gets 404 on every route**, deleting a conversation removing everything, summaries stored and replacing old turns in later prompts, a failed summary not breaking the chat, feedback quoting only what was said, feedback made once, a feedback failure hiding vendor text, replies read aloud and logged, only tutor messages readable aloud, a missing voice explained, the rate limit on replies, the sweep ending idle conversations and requeueing lost feedback, history order, data export, and account deletion.
+- *Frontend:* the home page (unavailable, modes from the server, start with chosen options, an open conversation, history), the conversation page (log, typed and spoken turns, corrections, failures, no voice, reading replies aloud, the turn limit, ending, deleting), the feedback page (ready with no score, waiting, none, failed), and axe-core on each.
+
+**Defects found by CI in Phase 5, all fixed.**
+- Quota source ids were longer than the 64 characters the column allows. This failed 24 tests at once.
+- `role="log"` is not allowed on an `<ol>`. The log is now a `div` around the list.
+
+**What these tests do not show.** Any real provider, any real browser, the quality of the tutor's replies, corrections and feedback, the cost of a conversation, and the Celery worker running the feedback job. `app/tasks/tutor.py` is at 0 percent coverage for that reason.
+
 ## Not yet tested (later phases)
 
 Payment webhooks, quota enforcement endpoints, end-to-end browser journey, load tests, accessibility audit with assistive technology, and the restore drill.

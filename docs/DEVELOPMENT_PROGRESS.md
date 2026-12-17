@@ -1,6 +1,6 @@
 # Development Progress
 
-Last updated: 2026-12-16
+Last updated: 2026-12-17
 
 ## Status
 
@@ -9,29 +9,33 @@ Last updated: 2026-12-16
 | 1 Foundation | Done and merged |
 | 2 Public site, onboarding, dashboard, Settings, legal drafts | Done and merged |
 | 3 AI foundation | Done and merged |
-| 4 IELTS examination | **Built, CI green, awaiting your review** (PR #5). Not yet run against any real provider, browser microphone or examiner. Calibration tooling is not built |
+| 4 IELTS examination | Done and merged. **Never run against a real provider, browser microphone or examiner.** Calibration tooling not built |
+| 5 AI speaking tutor | **Built, CI green, awaiting your review** (PR #6). Not run against any real provider |
 
-## Phase 4: what was built
+## Phase 5: what was built
 
-**A complete three-part IELTS Speaking mock test, from the first question to a written report.** It has only ever run against scripted providers in tests. Nobody has taken it in a real browser with a real microphone, and no call has been made to Deepgram or OpenAI.
+**A turn-based speaking tutor.** The learner picks one of nine conversation types, optionally a topic, and how corrections should work. The tutor opens the conversation, and the learner answers by typing or by speaking. It has only ever run against scripted providers in tests.
 
-- **The clock belongs to the server.** A test has a phase and a deadline in the database. Every read and every write first applies the deadlines that have passed, and a sweep every two minutes does the same for tests nobody is looking at. A learner who closes the tab, loses the connection or changes their device clock still gets a test that moves on. The browser only draws a countdown against the server's time.
-- **Exam rules** (all in `app/core/exam.py`, with 32 unit tests): Part 1 is 8 questions of up to 60 seconds, Part 2 gives 60 seconds of preparation (which can be ended early) and up to 120 seconds of speaking, Part 3 is 5 questions of up to 90 seconds. A 15 second grace period covers upload time. A question not answered in time is skipped. Ten minutes without an answer ends the test, with no report. These numbers are my reading of the IELTS format and your master prompt. You should check them.
-- **Questions** are chosen on the server from a bank of 50 Part 1 questions (10 topics), 10 cue cards and 50 Part 3 questions, preferring ones the learner has not met. **Later questions are never sent to the browser.** The bank is original wording and **needs review by a qualified IELTS instructor.**
-- **Answers** are checked before they are kept: allowed audio type, the first bytes really are that container, size limit, and a duration the server measures itself. A recording can be sent again if the upload fails, until the time for that question plus the grace period has passed.
-- **The report** is made by a background job: transcribe each answer, measure the transcript (speaking rate, pauses, fillers, word variety), ask the model for a band and evidence per criterion, and check that every quote was really said. Quotes that were not said are dropped. A criterion left without enough evidence causes one retry, then no score. The overall band is computed by code. **Pronunciation is reported as "not assessed"**, because no acoustic provider exists yet, and the overall estimate says it rests on 3 of 4 criteria.
-- **Allowance:** one mock test is taken at the start. It is given back if we fail to make the report (provider failure, unverifiable evidence, cost ceiling). It is not given back if the learner leaves, goes idle, or says too little to score.
-- **Privacy:** recordings are private, played only to their owner, deleted on request (transcript and report stay), deleted when the learner's retention setting says so, and deleted before an account is deleted. Transcripts and reports are in the data export.
-- **Frontend:** mock test page with a microphone check and level meter, the exam room (countdown, record and send, cue card, notes pad, leave with confirmation, recovery when an upload fails, messages for a blocked, missing, busy or interrupted microphone and for unsupported or insecure browsers), and the report page with the score label next to every band, evidence quotes, three priorities, grammar and vocabulary fixes, the measured numbers, transcripts, and playback and deletion of each recording.
+- **Nine modes:** casual, daily life, academic, business, job interview, IELTS-style, travel, debate, storytelling. The IELTS-style mode is told not to give a band score.
+- **Level.** Taken from the learner's profile (B1 if none), or chosen when starting. The tutor is told the level in plain language (for example, no idioms at A2). **The level is fixed for a conversation. The tutor does not re-assess it as you talk.**
+- **Two ways to be corrected.** *Instant:* after an answer, up to three important mistakes are shown under it. *Natural:* nothing interrupts, and written feedback comes at the end. Every correction must quote words the learner really said and must change something, or it is dropped.
+- **Spoken answers** use the same audio checks as the mock test (type, real container, size, measured length, up to 120 seconds). The measured seconds come out of the daily speaking allowance first, and are given back if transcription, the model, or "nothing was heard" fails. **The audio is transcribed and discarded.** Only the text is kept.
+- **Typed answers** take one AI text request each, up to 1000 characters.
+- **The tutor's replies can be read aloud** (OpenAI text to speech), automatically or on request. The voice is never called British or American, because I could not verify its accent. If no voice is set up, replies stay as text and the page says so.
+- **Memory.** The tutor sees the last 12 messages and a short summary of everything older. When more than 16 messages are unsummarised, the oldest are folded into the summary. If summarising fails, the conversation carries on.
+- **Limits** (all my provisional choices): 40 turns a conversation, one open conversation on Free and Pro (two on Premium, from the plan setting), a conversation idle for 30 minutes is ended, 120 replies read aloud an hour.
+- **End-of-session feedback** (3 or more turns): a summary, strengths, recurring mistakes with corrections, better words, phrases to try, and exactly three next steps. It has no score. Examples that the learner did not say are dropped.
+- **Your data:** conversations are listed, can be deleted whole, are in the data export, and go when the account goes.
+- **Also changed:** speech recognition and voice calls made by the tutor are now logged next to model calls (audio seconds, characters). Cost stays unknown, because no speech prices exist.
 
 ## Test results
 
 | Suite | Result |
 |---|---|
-| Backend (unit, contract and integration, real PostgreSQL 16) | 449 passed, 1 skipped (a test that only applies when ffprobe is missing), 90 percent line coverage |
-| Migrations `0001` to `0006` | Upgrade, downgrade to base, upgrade again, `alembic check`: clean |
-| Backend lint, format and `mypy app` (102 files) | Clean |
-| Frontend (Vitest, 32 files) | 249 passed |
+| Backend (unit, contract and integration, real PostgreSQL 16) | 516 passed, 1 skipped, 90 percent line coverage |
+| Migrations `0001` to `0007` | Upgrade, downgrade to base, upgrade again, `alembic check`: clean |
+| Backend lint, format and `mypy app` (111 files) | Clean |
+| Frontend (Vitest, 34 files) | 281 passed |
 | Frontend `tsc` strict, ESLint, production build, axe-core on the three new screens | Clean |
 | Containers, Nginx, secret scan, dependency audit | Clean |
 
@@ -39,40 +43,37 @@ Details and the defects CI found: [TESTING.md](TESTING.md).
 
 ## What is not verified
 
-- **Deepgram.** The provider was written from search summaries of its documentation and has never been run. The reply fields and the `en-GB` language parameter are the unverified part.
-- **OpenAI evaluation.** The evaluation prompt has never been sent to a real model, so band quality, whether your chosen model accepts the schema (nested objects, 4000 output tokens), the cost per test and the latency are all unknown.
-- **Real browser recordings.** The server's duration check runs `ffprobe` on a generated WebM in CI. It has not seen a MediaRecorder file from Chrome, Firefox or Safari, which often have no duration in the header. The fallback that decodes the file is written but only its text parser is tested.
-- **A person taking the test.** Nobody has used the exam room with a microphone. Timing, the feel of the countdown, focus handling and the recovery paths are tested with mocks only.
-- **S3 storage.** Tested against botocore's stubber, not a bucket.
-- **Score quality.** The bands have not been compared with a qualified examiner's. The prompt's band descriptions are my own paraphrase. Every report says the bands are unchecked.
-- Still outstanding from earlier phases: colour contrast, screen-reader testing, a manual walk-through of the site.
-- **The Celery side has never run.** The task wrappers, the retry delays and the worker's own set-up of providers are not exercised by any test, because tests run the report in the same process. The first real test will be the first time a worker makes a report.
-- **Backend coverage is now 90 percent, and earlier figures were too low.** SQLAlchemy's async layer was not traced before. This phase adds the setting that fixes it, so 90 percent is not comparable with the 81 percent reported earlier.
+- **OpenAI text to speech** was written from my knowledge of the API and has never been run. The request shape, the voice names and the error codes are unconfirmed.
+- **The tutor's quality.** The four prompts have never reached a real model. Whether replies are short, at the right level, and correct, whether the model returns usable corrections, and whether it follows the "do not give a band score" rule are all unknown. Quote checking stops invented examples, and does nothing about a weak reply.
+- **Cost per conversation.** Unknown. Conversation turns use the `fast` model and the feedback uses the `quality` one, which is my guess at a sensible split.
+- **Browser behaviour.** Nobody has used the conversation page with a microphone. Automatic playback of replies can be blocked by a browser, and the page then shows the Listen button and a message. This is tested with mocks only.
+- **The Celery side** (the feedback job, its retries, the five-minute sweep) never runs in tests, which do the work in the same process. The first real conversation will be its first real run.
+- Still outstanding from earlier phases: Deepgram and OpenAI never called, real browser recordings, colour contrast, screen-reader testing, a manual walk-through, and the question bank and bands never reviewed by an examiner.
 
 ## Not built
 
-- **Calibration tooling** (tables, import, blind rating data, metrics). It is useless without samples and a rater, and it was in the Phase 4 plan. I left it out and did not pretend otherwise. See [CALIBRATION.md](CALIBRATION.md).
-- Pronunciation scoring, follow-up questions generated by the model, spoken questions (text to speech), learner correction of a transcript, audio files in the data export, and the mock test on the public site's feature list. The public site still lists it as "coming", on purpose, until it has run for real.
+- Streaming voice (Phase 5b), changing level mid-conversation, a way to correct what speech recognition heard, accent-labelled voices, keeping tutor audio for replay or pronunciation scoring, and logging of the mock test's transcription usage.
+- The public site still lists the tutor as "coming", on purpose.
 
 ## Decisions for you
 
 | Decision | Why it matters |
 |---|---|
-| Supply `STT_PROVIDER=deepgram`, `DEEPGRAM_API_KEY`, `DEEPGRAM_MODEL`, and the OpenAI settings, then take one test yourself | This is the first real run of everything above. Expect to fix something |
-| Where recordings live: the server's disk (default, needs backups) or S3-compatible storage | Changes backups, cost and what you tell learners. Not decided |
-| A qualified IELTS instructor to review the question bank and the rubric wording, and later to rate calibration samples | Without one, the report cannot claim to follow examiner standards |
-| Whether the thresholds are right: 10 minutes idle, 3 answers and 100 words minimum, no refund for those cases | They are my choices |
-| When to switch the public site's mock test from "coming" to "available" | I would wait until after your first real run |
+| Supply `TTS_PROVIDER=openai`, `OPENAI_TTS_MODEL` and `OPENAI_TTS_VOICE` as well as the other provider settings, then hold one conversation yourself | First real run of the tutor and its voice |
+| Which tutor voice, and whether it needs to be British or American | I cannot verify an accent. Azure voices are labelled by locale (PROVIDERS.md section 6), but that is a decision I have not been given |
+| Are 40 turns, 30 idle minutes, 120 seconds an answer and one open conversation right | They are my choices |
+| Whether the tutor should be allowed on the Free plan at all | It spends model and speech money. Today the Free plan has 10 speaking minutes and 30 text requests a day |
+| When to switch the public site's tutor from "coming" to "available" | I would wait until after your first real run |
 
 ## Open decisions carried over
 
-Yearly and BDT prices, Bangladesh gateway, Azure TTS for reference audio, email provider and sender, support inbox, company legal details and legal review, VM provider and domain, refund and tax policy.
+Where recordings live (disk or S3), an IELTS instructor for the question bank and calibration, yearly and BDT prices, Bangladesh gateway, Azure TTS for reference audio, email provider and sender, support inbox, company legal details and legal review, VM provider and domain, refund and tax policy.
 
 ## Risks
 
-1. The evaluation is the least verified component in the product, and it is the one learners will judge the product by.
-2. Browser recording differs between Chrome, Firefox and Safari. Safari in particular records MP4.
-3. A learner who mutes their microphone loses a test (no refund) unless they notice the level meter. The microphone check mitigates this and cannot prevent it.
+1. Two features now depend on providers nobody has called: speech recognition and the AI model. Expect to fix something on the first real run.
+2. A tutor that talks too much, or corrects wrongly, will teach wrong English. The quote check protects against inventing what the learner said and nothing else.
+3. A learner can leave a conversation open on a free plan and block themselves for 30 minutes. They can end it from the conversation page.
 4. GitHub Actions are pinned by major version, not commit hash.
 5. A commit pushed by the lock-file workflow does not trigger CI by itself.
 6. Prompt-injection defences reduce risk and do not remove it. Output is validated and never executed or rendered as HTML.

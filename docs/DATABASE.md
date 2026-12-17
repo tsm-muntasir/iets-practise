@@ -87,6 +87,8 @@ Users with no row are on Free. Entitlement resolution is a single service functi
 
 **conversation_messages** : id PK, session_id FK, user_id FK, seq int, role (`user|assistant|feedback`), content, transcript_id? FK, tokens_in?, tokens_out?, created_at. UQ `(session_id, seq)`.
 
+**As built in Phase 5 (migration `0007_tutor`).** `tutor_sessions` holds mode, topic, level, feedback mode, accent, status (`active|ended|abandoned`), the running `summary` of older turns with `summarized_through`, `user_turns`, and the feedback (`report_status`, `report` jsonb). It links one-to-one to a `practice_sessions` row of kind `tutor`. `conversation_messages` holds each message (`role`, `content`, `input_mode`, `duration_ms`, the `corrections` shown, an optional `transcript_id`), unique on `(tutor_session_id, seq)`. Tutor audio is transcribed and discarded, so a spoken turn has a `transcripts` row and no `speaking_recordings` row. The feedback is not an evaluation: it has no band, so it is not stored in `speaking_evaluations`.
+
 ### 3.4 IELTS content and tests (Phase 4)
 
 **ielts_questions** (admin-managed bank, Parts 1 and 3) : id PK, part (`1|3`), topic, text, difficulty (`1..5`), status (`draft|published|archived`), source (`bank|ai_reviewed`), created_by? FK, created_at, updated_at. IX `(part, topic, status)`. UQ on `(part, md5(lower(text)))` to block duplicates.

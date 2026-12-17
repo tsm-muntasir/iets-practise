@@ -1,4 +1,4 @@
-# API Reference (Phases 1 to 4)
+# API Reference (Phases 1 to 5)
 
 Base path `/api/v1`. JSON in, JSON out. In development, interactive docs are served at `/api/docs` (disabled in staging and production). This file lists what exists today. It is updated whenever endpoints change.
 
@@ -112,9 +112,34 @@ The test view holds the current question, the cue card during Part 2, progress c
 | `audio_empty`, `audio_too_short`, `audio_too_long`, `audio_unreadable` | 422 | Checked from the file itself. The client's claimed duration is never used |
 | `audio_too_large` | 413 | Over `MAX_AUDIO_BYTES` |
 
+## AI speaking tutor (Phase 5)
+
+All routes need a signed-in user. Starting a conversation and sending a turn also need a confirmed email. Another learner's conversation always answers `404 tutor_session_not_found`, the same as one that does not exist.
+
+| Route | What it does |
+|---|---|
+| `GET /tutor/status` | `{available, voice_input, voice_output, missing[], max_turns, max_text_chars}`. Typing needs the AI model. Speaking also needs speech recognition. Replies read aloud need a voice |
+| `GET /tutor/modes` | The nine modes: casual, daily, academic, business, job_interview, ielts, travel, debate, storytelling |
+| `POST /tutor/sessions` | Start. Body `{mode, topic?, feedback_mode?, level?, accent?}`. Anything left out comes from the learner's profile and preferences. Returns the conversation with the tutor's opening message. Takes one AI text request |
+| `GET /tutor/sessions`, `GET /tutor/sessions/{id}` | History, and one conversation with all its messages |
+| `POST /tutor/sessions/{id}/turns/text` | A typed turn, `{text}` up to 1000 characters. Takes one AI text request |
+| `PUT /tutor/sessions/{id}/turns/audio` | A spoken turn, as the raw request body with its audio `Content-Type`, up to 120 seconds. Takes the measured seconds from the daily speaking allowance |
+| `POST /tutor/sessions/{id}/end` | End the conversation. With 3 or more turns, written feedback is prepared in the background |
+| `GET /tutor/sessions/{id}/report` | `status` of the feedback (`none`, `pending`, `processing`, `ready`, `failed`) and, when ready, the feedback itself |
+| `GET /tutor/sessions/{id}/messages/{seq}/speech` | A tutor reply as audio (MP3). Rate limited. 503 when no voice is set up |
+| `DELETE /tutor/sessions/{id}` | Delete the conversation, its transcripts and its feedback |
+
+| Code | Status | Meaning |
+|---|---|---|
+| `tutor_unavailable` | 503 | The AI model is not set up, speech recognition is not set up (for a spoken turn), no voice is set up (for speech), or the audio tools are down |
+| `too_many_sessions` | 409 | The plan's `max_concurrent_sessions` is reached. `details.session_ids` names the open ones |
+| `session_ended`, `turn_limit`, `turn_in_progress` | 409 | The conversation has ended, has had 40 turns, or another turn arrived at the same moment |
+| `empty_message`, `message_too_long`, `no_speech` | 422 | Checked before or right after the model or speech recognition |
+| `audio_*` | 413, 415, 422 | Same checks as the mock test: type, real container, size, measured length |
+
 ## Background jobs
 
-`ielts.evaluate` (queued when a test finishes) transcribes each answer, measures the transcript, runs the evaluation and saves the report. It retries with a growing delay when a provider is struggling, and after the last attempt it marks the report failed and gives the allowance back. `ielts.sweep` (beat, every two minutes) moves on tests nobody is looking at, queues reports that were never queued, and deletes recordings past their retention date.
+`ielts.evaluate` (queued when a test finishes) transcribes each answer, measures the transcript, runs the evaluation and saves the report. It retries with a growing delay when a provider is struggling, and after the last attempt it marks the report failed and gives the allowance back. `tutor.report` (queued when a conversation of 3 or more turns ends) writes the end-of-session feedback and retries like `ielts.evaluate`. `tutor.sweep` (beat, every five minutes) ends conversations idle for 30 minutes, queues feedback that was never queued, and resets stuck jobs. `ielts.sweep` (beat, every two minutes) moves on tests nobody is looking at, queues reports that were never queued, and deletes recordings past their retention date.
 
 `accounts.purge` (Celery beat, hourly) permanently deletes accounts whose grace period has ended, and removes login sessions that expired more than 30 days ago and one-time tokens more than 7 days after use or expiry.
 
@@ -131,4 +156,4 @@ The test view holds the current question, the cue card during Part 2, progress c
 
 ## Not built yet
 
-Listed in the roadmap: tutor, pronunciation, vocabulary, analytics, subscriptions and payments, remaining admin routes.
+Listed in the roadmap: pronunciation, vocabulary, analytics, subscriptions and payments, remaining admin routes.

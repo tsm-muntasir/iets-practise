@@ -84,6 +84,6 @@ describe('navigation', () => {
   })
 
   it('only the modules that exist today have no phase', () => {
-    expect(APP_MODULES.filter((m) => m.phase === null).map((m) => m.id)).toEqual(['overview', 'ielts', 'subscription', 'settings'])
+    expect(APP_MODULES.filter((m) => m.phase === null).map((m) => m.id)).toEqual(['overview', 'ielts', 'tutor', 'subscription', 'settings'])
   })
 })

@@ -57,12 +57,12 @@ Not in Phase 1: onboarding UI polish and the dashboard (Phase 2), payments behav
 - **Not done:** the calibration tables and tooling. Until they exist and the acceptance criteria in CALIBRATION.md are met, scores stay labelled "AI-generated practice estimate — not an official IELTS score."
 - Exit criterion "a full test completes in a browser with a real microphone against real providers" is **not met**. It needs your keys. Tests for timer expiry, late uploads, skipped phases, foreign-test access and provider failure refund are done and pass.
 
-## Phase 5: AI speaking tutor
+## Phase 5: AI speaking tutor (built, awaiting review)
 
-- **Turn-based** tutor first (record, transcribe, reply, speak), per the owner decision to start with standard recording and transcription workflows.
-- Modes (nine), topics, level adaptation, session memory with summarisation of long histories, instant and natural feedback modes, end-of-session correction report.
-- Text fallback.
-- Exit: end-to-end tutor session works against real providers; tests for quota stops, provider errors, and invalid audio.
+- Done: turn-based tutor with nine modes, an optional topic, level taken from the profile (or chosen), instant or natural feedback, typed or spoken answers, replies read aloud, session memory by summarising older turns, a turn limit, one open conversation per learner on Free and Pro, end-of-session written feedback, history, deletion and export. **Not run against any real provider.**
+- **Level adaptation is fixed per conversation.** The tutor is told the level at the start and does not re-assess it mid-conversation. Adjusting during a session is not built.
+- **Not done:** streaming voice (Phase 5b), a way to correct a transcript, accent-labelled voices, per-turn audio kept for replay or pronunciation analysis, and logging of mock-test transcription usage.
+- Exit criterion "an end-to-end tutor session works against real providers" is **not met**. It needs your keys. Tests for quota stops, provider errors and invalid audio are done and pass.
 
 ## Phase 5b: Real-time voice module (separate, after the exam is stable)
 
