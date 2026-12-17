@@ -25,9 +25,12 @@ from app.services.auth_service import AuthService, ClientInfo
 from app.services.email import EmailSender
 from app.services.exam_service import AudioProbe, ExamService
 from app.services.google_oauth import IdTokenVerifier, verify_google_id_token
+from app.services.grammar_service import GrammarService
+from app.services.practice_service import PracticeService
 from app.services.quota_service import utcnow
 from app.services.tutor_service import TutorService
 from app.services.user_service import UserService
+from app.services.vocabulary_service import VocabularyService
 from app.speech.interfaces import SpeechToTextProvider, TextToSpeechProvider
 from app.speech.probe import measure_duration_ms
 from app.storage.interfaces import ObjectStorage
@@ -118,6 +121,23 @@ def get_tutor_service(db: Db, state: State) -> TutorService:
     )
 
 
+def get_vocabulary_service(db: Db, state: State) -> VocabularyService:
+    return VocabularyService(
+        db, session_factory=state.session_factory, gateway=state.gateway, clock=state.clock
+    )
+
+
+def get_grammar_service(db: Db, state: State) -> GrammarService:
+    return GrammarService(db, session_factory=state.session_factory, gateway=state.gateway, clock=state.clock)
+
+
+def get_practice_service(db: Db, state: State) -> PracticeService:
+    return PracticeService(db, session_factory=state.session_factory, clock=state.clock)
+
+
+VocabularySvc = Annotated[VocabularyService, Depends(get_vocabulary_service)]
+GrammarSvc = Annotated[GrammarService, Depends(get_grammar_service)]
+PracticeSvc = Annotated[PracticeService, Depends(get_practice_service)]
 TutorSvc = Annotated[TutorService, Depends(get_tutor_service)]
 ExamSvc = Annotated[ExamService, Depends(get_exam_service)]
 AuthSvc = Annotated[AuthService, Depends(get_auth_service)]

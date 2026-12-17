@@ -51,7 +51,9 @@ from app.models.identity import UserPreference, UserProfile
 from app.models.practice import PracticeSession
 from app.models.practice import Transcript as TranscriptRow
 from app.models.tutor import ConversationMessage, TutorSession
+from app.services.activity import record_activity
 from app.services.exam_service import AudioProbe
+from app.services.grammar_service import ingest_mistakes
 from app.services.plan_service import PlanService
 from app.services.quota_service import QuotaService, utcnow
 from app.services.speech_usage import log_speech_usage
@@ -562,7 +564,7 @@ class TutorService:
                 input_mode=input_mode,
                 duration_ms=duration_ms,
                 corrections=[
-                    {"said": c.said, "better": c.better, "explanation": c.explanation}
+                    {"said": c.said, "better": c.better, "explanation": c.explanation, "category": c.category}
                     for c in result.corrections
                 ],
                 transcript_id=transcript_id,
@@ -595,6 +597,15 @@ class TutorService:
         except Exception:
             await self.db.rollback()
             raise
+        await record_activity(self.factory, ids[1], "tutor", now)
+        if result.corrections:
+            await ingest_mistakes(
+                self.factory,
+                ids[1],
+                source="tutor",
+                source_id=f"{ids[0]}:{next_seq}",
+                items=[(c.category, c.said, c.better, c.explanation) for c in result.corrections],
+            )
         await self._maybe_summarise(ids[0], ids[1])
         return view
 
@@ -800,6 +811,7 @@ class TutorReportService:
                 .all()
             )
             mode, level, topic, user_id = ts.mode, ts.level, ts.topic, ts.user_id
+            feedback_mode = ts.feedback_mode
             conversation = "\n".join(
                 f"{'LEARNER' if m.role == 'user' else 'TUTOR'}: {m.content}" for m in rows
             )
@@ -815,6 +827,15 @@ class TutorReportService:
             source_id=f"tutor-report:{session_id}",
         )
         r = checked.report
+        if feedback_mode == "natural":
+            # Instant-mode sessions already saved their mistakes turn by turn, so only these are new.
+            await ingest_mistakes(
+                self.factory,
+                user_id,
+                source="tutor",
+                source_id=f"{session_id}:report",
+                items=[(e.category, e.said, e.better, e.explanation) for e in r.recurring_errors],
+            )
         return {
             "disclaimer": DISCLAIMER,
             "summary": r.summary,

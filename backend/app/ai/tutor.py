@@ -11,7 +11,7 @@ and examples the model returns are shown only if the learner really said them.
 import uuid
 from collections.abc import Sequence
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
@@ -28,6 +28,18 @@ from app.core.tutor import (
     usable_corrections,
 )
 
+GrammarCategory = Literal[
+    "subject_verb_agreement",
+    "tense",
+    "article",
+    "preposition",
+    "sentence_structure",
+    "word_order",
+    "verb_form",
+    "complex_sentence",
+    "other",
+]
+
 
 class CorrectionOut(BaseModel):
     said: str = Field(min_length=2, max_length=300)
@@ -35,9 +47,15 @@ class CorrectionOut(BaseModel):
     explanation: str = Field(min_length=5, max_length=300)
 
 
+class GrammarCorrection(CorrectionOut):
+    """A correction of a grammar mistake, filed under the kind of mistake it is."""
+
+    category: GrammarCategory = "other"
+
+
 class TutorTurn(BaseModel):
     reply: str = Field(min_length=1, max_length=900)
-    corrections: list[CorrectionOut] = Field(max_length=6)
+    corrections: list[GrammarCorrection] = Field(max_length=6)
 
 
 class TutorOpening(BaseModel):
@@ -56,7 +74,7 @@ class NextStep(BaseModel):
 class TutorReport(BaseModel):
     summary: str = Field(min_length=10, max_length=600)
     strengths: list[str] = Field(min_length=1, max_length=4)
-    recurring_errors: list[CorrectionOut] = Field(max_length=6)
+    recurring_errors: list[GrammarCorrection] = Field(max_length=6)
     vocabulary_suggestions: list[CorrectionOut] = Field(max_length=6)
     useful_phrases: list[str] = Field(max_length=5)
     next_steps: list[NextStep] = Field(min_length=3, max_length=3)
@@ -78,13 +96,14 @@ Rules.
 TURN = REGISTRY.register(
     PromptSpec(
         id="tutor.turn",
-        version=1,
+        version=2,
         system=_TUTOR_RULES
         + """
 5. About corrections: put a correction in `corrections` only for a real mistake in what the learner just
    said that a teacher would fix at this level, and never more than three. Each one must quote the learner's
-   exact words in `said`, give the fixed version in `better`, and a short reason in `explanation`. If there
-   is no important mistake, return an empty list. Do not mention corrections inside `reply`.""",
+   exact words in `said`, give the fixed version in `better`, a short reason in `explanation`, and the kind
+   of mistake in `category`. If there is no important mistake, return an empty list. Do not mention
+   corrections inside `reply`.""",
         user="""Conversation mode: {mode_instruction}
 Learner level: {level}. {level_guidance}
 {correction_rule}
@@ -154,7 +173,7 @@ Write the updated notes.""",
 REPORT = REGISTRY.register(
     PromptSpec(
         id="tutor.session_report",
-        version=1,
+        version=2,
         system="""You are an experienced English teacher writing the end-of-session feedback for a learner who
 just practised speaking with an AI tutor. You judge only what the learner said. The text comes from speech
 recognition or typing, so ignore spelling, punctuation and capitalisation.
@@ -163,9 +182,9 @@ Rules.
 1. This is feedback, not a test. Do not give a band score, a grade or a CEFR level.
 2. Every `said` must be copied word for word from a LEARNER line. Never quote the tutor. Never invent or
    tidy up a quote.
-3. `recurring_errors` are the mistakes that matter most at this learner's level, most useful first. Prefer
-   ones that happened more than once. `vocabulary_suggestions` replace a weak or wrong word choice with a
-   better one.
+3. `recurring_errors` are the mistakes that matter most at this learner's level, most useful first, each
+   with its `category`. Prefer ones that happened more than once. `vocabulary_suggestions` replace a
+   weak or wrong word choice with a better one.
 4. `useful_phrases` are natural expressions the learner could use next time, on what they talked about.
 5. Give exactly three next steps, each a concrete thing to practise.
 6. Be specific and kind. If there is little evidence for something, leave that list short or empty.""",
@@ -256,7 +275,7 @@ async def turn(
     )
     value = result.value
     assert isinstance(value, TutorTurn)
-    raw = [RawCorrection(c.said, c.better, c.explanation) for c in value.corrections]
+    raw = [RawCorrection(c.said, c.better, c.explanation, c.category) for c in value.corrections]
     kept, dropped = usable_corrections(raw, message, feedback_mode)
     assert len(kept) <= MAX_CORRECTIONS_PER_TURN
     return TurnResult(value.reply.strip(), kept, dropped, result.provider, result.model)

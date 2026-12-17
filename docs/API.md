@@ -1,4 +1,4 @@
-# API Reference (Phases 1 to 5)
+# API Reference (Phases 1 to 6)
 
 Base path `/api/v1`. JSON in, JSON out. In development, interactive docs are served at `/api/docs` (disabled in staging and production). This file lists what exists today. It is updated whenever endpoints change.
 
@@ -136,6 +136,25 @@ All routes need a signed-in user. Starting a conversation and sending a turn als
 | `session_ended`, `turn_limit`, `turn_in_progress` | 409 | The conversation has ended, has had 40 turns, or another turn arrived at the same moment |
 | `empty_message`, `message_too_long`, `no_speech` | 422 | Checked before or right after the model or speech recognition |
 | `audio_*` | 413, 415, 422 | Same checks as the mock test: type, real container, size, measured length |
+
+## Vocabulary, grammar coach and daily practice (Phase 6)
+
+All routes need a signed-in user, and every row belongs to one learner. Another learner's word or exercise answers `404`.
+
+| Route | What it does |
+|---|---|
+| `GET /vocabulary/words` | The notebook, with counts by status and how many are due. Optional `?status=new\|learning\|learned` |
+| `POST /vocabulary/words` | Save `{word, definition?, example?, source?}`. 409 `word_exists` (any case) or `notebook_full` (the plan's `vocabulary_notebook_limit`) |
+| `PATCH` / `DELETE /vocabulary/words/{id}` | Edit the meaning and example, or delete the word and its review history |
+| `GET /vocabulary/review` | Words due now, oldest first (up to 20) and the total due |
+| `POST /vocabulary/words/{id}/review` | `{quality: 0-5}`. Reschedules by SM-2 and records the review |
+| `GET /vocabulary/quiz`, `POST /vocabulary/quiz/answer` | Match words to meanings using the learner's own words. 409 `not_enough_words` below four with meanings |
+| `POST /vocabulary/suggest` | An AI-written meaning and example for a word, labelled `ai_generated`. Takes one AI text request |
+| `GET /grammar/patterns` | The learner's mistakes grouped by kind, most frequent first, with `repeated` and up to three recent examples |
+| `GET /grammar/mistakes` | Individual mistakes, optional `?category=` |
+| `POST /grammar/exercises` | Five multiple-choice questions built from the learner's own mistakes of one kind. The answers are not in the reply. Takes one AI text request. 409 `no_mistakes_yet` |
+| `POST /grammar/exercises/{id}/submit` | `{answers: [index, ...]}`. Returns the score and, per question, the right answer and why. 409 `already_completed` |
+| `GET /practice/today` | The streak and today's plan. Each task carries the fact that put it there, and an estimated time |
 
 ## Background jobs
 

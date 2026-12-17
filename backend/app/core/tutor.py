@@ -159,6 +159,7 @@ class RawCorrection:
     said: str
     better: str
     explanation: str
+    category: str = "other"
 
 
 def usable_corrections(

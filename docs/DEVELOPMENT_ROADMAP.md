@@ -71,14 +71,11 @@ Not in Phase 1: onboarding UI polish and the dashboard (Phase 2), payments behav
 - Measure and record latency per stage.
 - Exit: end-to-end streaming session works; latency numbers recorded; tests for quota stops, disconnects, provider errors mid-stream.
 
-## Phase 6: Learning modules
+## Phase 6: Learning modules (partly built, awaiting review)
 
-- Pronunciation lab: record, assess, phoneme and word feedback, per-locale capability labelling, playback of own audio, reference TTS, difficult-word clips, repeated-difficulty tracking.
-- Grammar coach: analysis, categories, repeated pattern detection, exercises.
-- Vocabulary builder: notebook, flashcards, quizzes, SM-2 scheduler with unit tests, review history.
-- Daily practice: weakness-driven generation, duration options, streaks, points, achievements, weekly target.
-- Personalised study plan (Premium).
-- Exit: scheduler and streak logic unit-tested including timezone boundaries; each module has an end-to-end test.
+- **Built:** vocabulary notebook with SM-2 review and quizzes (the scheduler is a pure, unit-tested function), grammar coach (mistakes grouped by kind from tutor conversations and mock tests, repeated-pattern detection, AI-written exercises with the answers kept on the server), daily practice with streaks counted in the learner's own time zone, and a plan built from facts. **Not run against any real provider.**
+- **Not built:** the **pronunciation lab** (needs the Azure provider, which does not exist yet, plus reference audio and a decision on accent labelling), the **personalised study plan**, listening and sentence-construction tasks, points and achievements, and a weekly target. Reports and the tutor still say pronunciation is "not assessed".
+- Exit criterion "scheduler and streak logic unit-tested including timezone boundaries" is **met**. "Each module has an end-to-end test" is met for what was built, against scripted providers.
 
 ## Phase 7: Analytics
 

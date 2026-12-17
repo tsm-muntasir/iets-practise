@@ -26,6 +26,7 @@ from app.core.rate_limit import RateLimiter
 from app.core.security import hash_password, verify_password
 from app.core.tokens import hash_token
 from app.models.identity import AuditLog, AuthSession, AuthToken, OAuthAccount, User
+from app.models.learning import GrammarError, PracticeActivity, UserVocabulary
 from app.models.practice import IeltsMockTest, IeltsTestTurn, SpeakingEvaluation, SpeakingRecording
 from app.models.practice import Transcript as TranscriptRow
 from app.models.tutor import ConversationMessage, TutorSession
@@ -220,6 +221,71 @@ class AccountService:
             )
         return out
 
+    async def _export_vocabulary(
+        self, user_id: uuid.UUID, iso: Callable[[datetime | None], str | None]
+    ) -> list[dict[str, Any]]:
+        rows = (
+            (
+                await self.db.execute(
+                    select(UserVocabulary)
+                    .where(UserVocabulary.user_id == user_id)
+                    .order_by(UserVocabulary.created_at)
+                )
+            )
+            .scalars()
+            .all()
+        )
+        return [
+            {
+                "word": r.word,
+                "definition": r.definition,
+                "example": r.example,
+                "source": r.source,
+                "status": r.status,
+                "interval_days": r.interval_days,
+                "due_at": iso(r.due_at),
+                "added_at": iso(r.created_at),
+            }
+            for r in rows
+        ]
+
+    async def _export_grammar(
+        self, user_id: uuid.UUID, iso: Callable[[datetime | None], str | None]
+    ) -> list[dict[str, Any]]:
+        rows = (
+            (
+                await self.db.execute(
+                    select(GrammarError)
+                    .where(GrammarError.user_id == user_id)
+                    .order_by(GrammarError.created_at)
+                    .limit(5000)
+                )
+            )
+            .scalars()
+            .all()
+        )
+        return [
+            {
+                "category": r.category,
+                "said": r.said,
+                "better": r.better,
+                "explanation": r.explanation,
+                "source": r.source,
+                "at": iso(r.created_at),
+            }
+            for r in rows
+        ]
+
+    async def _export_activity(self, user_id: uuid.UUID) -> list[dict[str, Any]]:
+        rows = (
+            await self.db.execute(
+                select(PracticeActivity.day, PracticeActivity.kind, PracticeActivity.count)
+                .where(PracticeActivity.user_id == user_id)
+                .order_by(PracticeActivity.day)
+            )
+        ).all()
+        return [{"day": d.isoformat(), "kind": k, "count": c} for d, k, c in rows]
+
     async def _export_tutor(
         self, user_id: uuid.UUID, iso: Callable[[datetime | None], str | None]
     ) -> list[dict[str, Any]]:
@@ -353,9 +419,12 @@ class AccountService:
             "activity_log": [{"at": iso(a.created_at), "action": a.action, "ip": a.ip} for a in audit],
             "ielts_mock_tests": await self._export_mock_tests(user.id, iso),
             "tutor_conversations": await self._export_tutor(user.id, iso),
+            "vocabulary": await self._export_vocabulary(user.id, iso),
+            "grammar_mistakes": await self._export_grammar(user.id, iso),
+            "practice_days": await self._export_activity(user.id),
             "not_included_yet": [
                 "the audio files of your recordings (transcripts and scores are included)",
-                "vocabulary and progress (not built yet)",
+                "progress charts (not built yet)",
                 "payment records (not available yet)",
             ],
         }
