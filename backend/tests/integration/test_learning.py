@@ -164,7 +164,7 @@ async def test_a_word_becomes_learned_after_a_run_of_good_reviews(client, emails
         item = (await review(client, token, word_id, 5)).json()
         statuses.append((item["interval_days"], item["status"]))
         clock.advance(86400 * item["interval_days"])
-    assert statuses == [(1, "learning"), (6, "learning"), (16, "learning"), (45, "learned")]
+    assert statuses == [(1, "learning"), (6, "learning"), (17, "learning"), (49, "learned")]
 
 
 async def test_quality_outside_zero_to_five_is_refused(client, emails):

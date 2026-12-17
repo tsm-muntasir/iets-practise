@@ -4,8 +4,8 @@ SM-2 (Wozniak, 1990) after each review with a quality from 0 (blackout) to 5 (pe
   - quality below 3: the card starts again. Repetitions go to 0 and it is due the next day. The ease
     factor is left as it was.
   - quality 3 or more: the first success is due in 1 day, the second in 6, and after that the previous
-    interval times the ease factor. The ease factor moves by 0.1 - (5 - q) * (0.08 + (5 - q) * 0.02), and
-    never drops below 1.3.
+    interval times the ease factor, taken after this answer has updated it. The ease factor moves by
+    0.1 - (5 - q) * (0.08 + (5 - q) * 0.02), and never drops below 1.3.
 
 A card counts as learned once its interval reaches 21 days (a common threshold for a "mature" card). That
 number is a convention of this product, not part of SM-2.

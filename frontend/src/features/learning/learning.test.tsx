@@ -146,7 +146,7 @@ describe('VocabularyPage', () => {
     api.deleteWord.mockResolvedValue(undefined)
     const user = userEvent.setup()
     renderAt('/app/vocabulary')
-    await user.click(await screen.findByRole('button', { name: /Delete ubiquitous/ }))
+    await user.click(await screen.findByRole('button', { name: /Delete\s+ubiquitous/ }))
     expect(api.deleteWord).not.toHaveBeenCalled()
     await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Delete word' }))
     await waitFor(() => expect(api.deleteWord).toHaveBeenCalledWith('w1'))
@@ -329,7 +329,7 @@ describe('PracticePage', () => {
   it('has no accessibility violations', async () => {
     api.fetchToday.mockResolvedValue(TODAY)
     const { container } = renderAt('/app/practice')
-    await screen.findByText(/Review your words/)
+    await screen.findByRole('heading', { name: 'Today’s plan' })
     expect(await a11yViolations(container)).toEqual([])
   })
 })
