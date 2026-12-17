@@ -67,6 +67,7 @@ See ARCHITECTURE.md section 4 for signatures. Each implementation must pass a sh
 
 ### OpenAI (TTS)
 - Used for tutor speech and generated prompts.
+- **Implemented in Phase 5** (`app/speech/openai_tts.py`), over plain HTTP: `POST /audio/speech` with the model, voice and `mp3` format from configuration. **Never run against the live service**: no key was available, and the request shape and error codes come from my knowledge of the documented API, not from reading it. Every use (characters, failures) is logged to `ai_usage_logs`. The audio is always returned with no accent label.
 - Accent caveat: the vendor's voices are not labelled by British or American accent in a way I can rely on. OpenAI TTS is therefore **not** used for accent-labelled reference pronunciation until its accent is verified by listening. **[Verify]**
 
 ### Deepgram (STT)
@@ -138,3 +139,10 @@ To verify: set `LLM_PROVIDER=openai`, `OPENAI_API_KEY`, `OPENAI_MODEL_FAST` and 
 - **Audio checks** (`app/core/audio.py`, `app/speech/probe.py`): a type allowlist, a check that the first bytes really are that container, a size limit, and a duration the server measures itself. PCM WAV is read from its header. WebM, Ogg and MP4 go through `ffprobe`, and if the file has no duration in its header (normal for browser recordings), through an `ffmpeg` decode that reads the time reached. The tests run `ffprobe` on a real WebM tone in CI. **They have not run on a real browser recording.**
 - **LLM evaluation:** prompt `ielts.speaking_evaluation` v1 (`app/ai/evaluation.py`), on the `quality` model tier. The model scores fluency and coherence, lexical resource and grammar, and writes feedback. It is told not to score pronunciation. Code, not the model, decides the overall band.
 - **Pronunciation:** not assessed. The report says so on every test, and the overall estimate says it rests on 3 of 4 criteria. This stays until the Azure provider exists (Phase 6).
+
+## 10. What is implemented (Phase 5)
+
+- **The tutor** (`app/ai/tutor.py`): four prompts on the existing gateway. `tutor.opening` and `tutor.turn` run on the `fast` tier, `tutor.summarise` on `fast`, and `tutor.session_report` on `quality`. Everything the learner typed or said, the topic, and earlier conversation are fenced as data.
+- **Which model does what is a guess.** I put conversation turns on the cheap tier and the final feedback on the strong one, as the model-tier decision in section 6 describes. Nobody has measured the cost of a conversation yet.
+- **Speech usage logging.** Speech recognition and speech output calls from the tutor are now logged (`ai_usage_logs`, `capability` `stt` or `tts`, with audio seconds or characters). Cost is NULL: the price table covers tokens only, and no speech price has been entered. **Mock test transcription is not logged yet.**
+- **Voice accent.** The tutor voice is not labelled British or American anywhere in the product, because its accent has not been verified.

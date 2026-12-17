@@ -56,3 +56,10 @@ Deletion grace period, audit log retention, how long payment records must be kep
 - **Done and tested:** the learner can delete one recording from the report page. The transcript and report stay.
 - **Not done:** the audio files are not in the export. The export is still returned directly as JSON, and says so under `not_included_yet`. A ZIP written by a background job is the remaining work.
 - **Not done:** deleting the *transcript* of one answer, and deleting a whole test, from the UI.
+
+## Tutor conversations (Phase 5)
+
+- Tutor audio is transcribed and then discarded, so there are no tutor recordings to store, play back or delete. Only text is kept: the messages, the transcript of each spoken turn, and the feedback.
+- A learner can delete a whole conversation (messages, transcripts and feedback) from the conversation page.
+- Conversations and their feedback are in the data export under `tutor_conversations`, and are deleted with the account.
+- The speech and language providers receive the audio and the text for each turn. Their own retention terms apply and must be reviewed before launch.

@@ -76,6 +76,12 @@ UTC day boundaries are used (not the learner's timezone) so that changing a time
 4. Record each change and the data behind it in `docs/DEVELOPMENT_PROGRESS.md`.
 
 
+## 8b. Tutor (Phase 5)
+
+A **spoken** turn takes the measured length of the recording (whole seconds, at least one) from the daily `speaking_seconds` allowance before anything is transcribed. It is given back if transcription fails, if nothing was heard, or if the model fails. A **typed** turn takes one `ai_text_requests`. The tutor's opening message takes one `ai_text_requests` too. Summaries of older turns and the end-of-session feedback are not charged to the learner, but they are logged and count towards the monthly cost ceiling. Replies read aloud are not charged. They are rate limited (120 an hour per learner, provisional).
+
+`max_concurrent_sessions` is now enforced for tutor conversations. On the Free and Pro plans a learner can have one open at a time. A conversation nobody touches for 30 minutes is ended. These limits (40 turns a conversation, 120 seconds a spoken answer, 30 minutes idle) are my provisional choices.
+
 ## 8a. Mock tests (Phase 4)
 
 A mock test is charged when it starts (`source_type=mock_test`, `source_id=<test id>`), using the same atomic reserve as every other allowance. Starting is refused with nothing charged when speech recognition, the AI model or storage is not set up, when the learner already has a test running, or when the allowance is used up.
