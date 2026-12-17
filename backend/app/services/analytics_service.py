@@ -504,9 +504,12 @@ class AnalyticsService:
                 if test_id in bands:
                     item.update(estimated_band=bands[test_id][0], band_basis=bands[test_id][1])
             if s.id in tutors:
-                t = tutors[s.id]
+                conversation = tutors[s.id]
                 item.update(
-                    tutor_session_id=str(t.id), mode=t.mode, topic=t.topic, report_status=t.report_status
+                    tutor_session_id=str(conversation.id),
+                    mode=conversation.mode,
+                    topic=conversation.topic,
+                    report_status=conversation.report_status,
                 )
             items.append(item)
         return {

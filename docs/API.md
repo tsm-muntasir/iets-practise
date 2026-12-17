@@ -1,4 +1,4 @@
-# API Reference (Phases 1 to 6)
+# API Reference (Phases 1 to 7)
 
 Base path `/api/v1`. JSON in, JSON out. In development, interactive docs are served at `/api/docs` (disabled in staging and production). This file lists what exists today. It is updated whenever endpoints change.
 
@@ -156,6 +156,19 @@ All routes need a signed-in user, and every row belongs to one learner. Another 
 | `POST /grammar/exercises/{id}/submit` | `{answers: [index, ...]}`. Returns the score and, per question, the right answer and why. 409 `already_completed` |
 | `GET /practice/today` | The streak and today's plan. Each task carries the fact that put it there, and an estimated time |
 
+## Analytics (Phase 7)
+
+All routes need a signed-in user and are limited to the days the learner's plan allows (`history_days`: 7 on Free, no limit on Pro and Premium). Days are the learner's own calendar days, in the time zone of their profile. Every response keeps **measured** values (counts, minutes, words per minute) in a `measured` section and **estimated** values (bands) in an `estimated` section, and the estimated section always carries the score label. Nothing is stored: each answer is worked out from the sessions, evaluations, reviews and mistakes on request.
+
+| Route | What it does |
+|---|---|
+| `GET /analytics/overview` | Streak, totals, the latest estimated band and its criteria, progress to the target band, and up to four recommendations, each with the fact behind it |
+| `GET /analytics/progress?weeks=12` | Weekly measured series (minutes, days practised, sessions, words, reviews, mistakes, notebook size), words per minute per mock test, and the estimated bands as **separate series for each scoring method** |
+| `GET /analytics/report/weekly?week=YYYY-MM-DD` | The week (Monday to Sunday) containing that day, or this week, with the week before and the change |
+| `GET /analytics/report/monthly?month=YYYY-MM` | The same for a calendar month. 422 `invalid_month` for anything else |
+| `GET /analytics/history?kind=&offset=&limit=` | Finished mock tests and tutor conversations, newest first, with the estimated band of each mock test |
+| `GET /analytics/compare?first=&second=` | Two mock tests side by side. Bands are compared only if both were scored by the same rubric version and scoring method, otherwise `estimated.comparable` is false, with the reason and no numbers. Measured changes are always given. 404 `test_not_found`, 422 `same_test`, 403 `history_limited` |
+
 ## Background jobs
 
 `ielts.evaluate` (queued when a test finishes) transcribes each answer, measures the transcript, runs the evaluation and saves the report. It retries with a growing delay when a provider is struggling, and after the last attempt it marks the report failed and gives the allowance back. `tutor.report` (queued when a conversation of 3 or more turns ends) writes the end-of-session feedback and retries like `ielts.evaluate`. `tutor.sweep` (beat, every five minutes) ends conversations idle for 30 minutes, queues feedback that was never queued, and resets stuck jobs. `ielts.sweep` (beat, every two minutes) moves on tests nobody is looking at, queues reports that were never queued, and deletes recordings past their retention date.
@@ -175,4 +188,4 @@ All routes need a signed-in user, and every row belongs to one learner. Another 
 
 ## Not built yet
 
-Listed in the roadmap: pronunciation, vocabulary, analytics, subscriptions and payments, remaining admin routes.
+Listed in the roadmap: the pronunciation lab, subscriptions and payments, remaining admin routes.

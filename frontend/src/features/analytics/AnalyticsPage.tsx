@@ -236,14 +236,24 @@ function ReportView({ report, onShift }: { report: Report; onShift: (direction: 
   return (
     <>
       <div className="d-flex align-items-center gap-2 mb-2">
-        <button type="button" className="btn btn-sm btn-outline-secondary" onClick={() => onShift(-1)}>
-          Earlier<span className="visually-hidden"> {report.kind === 'weekly' ? 'week' : 'month'}</span>
+        <button
+          type="button"
+          className="btn btn-sm btn-outline-secondary"
+          aria-label={`Earlier ${report.kind === 'weekly' ? 'week' : 'month'}`}
+          onClick={() => onShift(-1)}
+        >
+          Earlier
         </button>
         <h3 className="h6 mb-0" aria-live="polite">
           {reportTitle(report)}
         </h3>
-        <button type="button" className="btn btn-sm btn-outline-secondary" onClick={() => onShift(1)}>
-          Later<span className="visually-hidden"> {report.kind === 'weekly' ? 'week' : 'month'}</span>
+        <button
+          type="button"
+          className="btn btn-sm btn-outline-secondary"
+          aria-label={`Later ${report.kind === 'weekly' ? 'week' : 'month'}`}
+          onClick={() => onShift(1)}
+        >
+          Later
         </button>
       </div>
       {report.partial_by_plan && <p className="small text-muted-sm">Your plan does not show all of this period, so these totals are partial.</p>}

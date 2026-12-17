@@ -155,7 +155,7 @@ describe('LineChart', () => {
       />,
     )
     expect(container.querySelectorAll('path').length).toBe(2) // two separate lines, never one joined across the break
-    expect(screen.getByText('Method 1')).toBeInTheDocument()
+    expect(screen.getAllByText('Method 1').length).toBe(3) // the legend, and its two rows in the table
     expect(screen.getByText('Estimated')).toBeInTheDocument()
   })
   it('shows one score as a single point without crashing', async () => {
@@ -338,7 +338,7 @@ describe('HistoryPage', () => {
     await user.click(compare)
     expect(api.fetchComparison).toHaveBeenCalledWith('t2', 't1')
     const card = (await screen.findByRole('heading', { name: 'Comparison' })).closest('section')!
-    expect(within(card).getByText('+1')).toBeInTheDocument()
+    expect(within(card).getAllByText('+1').length).toBe(2) // overall, and the one criterion
     expect(within(card).getByText(/Speaking speed: \+12.5 words a minute/)).toBeInTheDocument()
     expect(within(card).getByText(/Words spoken: not available/)).toBeInTheDocument()
   })
