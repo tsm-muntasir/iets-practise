@@ -21,6 +21,7 @@ from app.core.rate_limit import RateLimiter
 from app.core.security import decode_access_token
 from app.models.identity import User
 from app.repositories.users import UserRepository
+from app.services.analytics_service import AnalyticsService
 from app.services.auth_service import AuthService, ClientInfo
 from app.services.email import EmailSender
 from app.services.exam_service import AudioProbe, ExamService
@@ -135,6 +136,11 @@ def get_practice_service(db: Db, state: State) -> PracticeService:
     return PracticeService(db, session_factory=state.session_factory, clock=state.clock)
 
 
+def get_analytics_service(db: Db, state: State) -> AnalyticsService:
+    return AnalyticsService(db, session_factory=state.session_factory, clock=state.clock)
+
+
+AnalyticsSvc = Annotated[AnalyticsService, Depends(get_analytics_service)]
 VocabularySvc = Annotated[VocabularyService, Depends(get_vocabulary_service)]
 GrammarSvc = Annotated[GrammarService, Depends(get_grammar_service)]
 PracticeSvc = Annotated[PracticeService, Depends(get_practice_service)]
