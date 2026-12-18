@@ -152,6 +152,8 @@ The tables above are the design. These are the differences in what was built, an
 **user_achievements** : id PK, user_id FK, achievement_id FK, earned_at. UQ `(user_id, achievement_id)`.
 **notifications** : id PK, user_id FK, type, title, body, data jsonb, read_at?, created_at. IX `(user_id, read_at, created_at DESC)`.
 
+**As built in Phase 7: no `progress_snapshots` table.** Analytics are computed from the source tables on every request (`practice_sessions`, `speaking_evaluations`, `skill_scores`, `practice_activity`, `user_vocabulary`, `vocabulary_reviews`, `grammar_errors`). A learner's data is small, and a stored snapshot is one more thing that can disagree with the truth. If measured load ever needs it, a snapshot job can be added behind the same functions. `achievements`, `user_achievements` and `notifications` were not built either.
+
 ### 3.8 Operations (Phases 3, 9)
 
 **ai_usage_logs** : id bigint identity PK, user_id? FK SET NULL, feature, capability (`llm` for now), provider, model?, prompt_id?, prompt_version?, attempts, input_tokens, output_tokens, audio_seconds?, characters?, cost_micro_usd? (NULL means unknown, never zero), latency_ms, status (`ok|error|rate_limited|timeout|refused|invalid_output|not_configured|quota_exhausted`), error_code?, is_dev_fallback, request_id?, created_at. IX `(created_at)`, `(user_id, created_at)`, `(provider, status, created_at)`. Partition by month once volume warrants (decide in Phase 10 from measured row counts).

@@ -76,6 +76,10 @@ UTC day boundaries are used (not the learner's timezone) so that changing a time
 4. Record each change and the data behind it in `docs/DEVELOPMENT_PROGRESS.md`.
 
 
+## 8d. Analytics (Phase 7)
+
+`history_days` is enforced: it limits every analytics answer and the history list to that many recent days, counted in the learner's own calendar. Older data is **kept, not deleted**, and appears again if the limit is raised. **`analytics_level` (basic, standard, advanced) is not enforced**, because nothing defines what each level should include. Analytics call no model and cost the learner nothing.
+
 ## 8c. Learning modules (Phase 6)
 
 A suggested meaning for a word, and a set of grammar exercises, each take one `ai_text_requests` and give it back if the model fails or returns something unusable. Reviewing, quizzes, patterns and the daily plan call no model and cost the learner nothing. The notebook size follows the plan's `vocabulary_notebook_limit` (100 on Free).

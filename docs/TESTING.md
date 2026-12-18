@@ -130,6 +130,25 @@ Source: GitHub Actions on pull request #7 (`phase-6-learning`).
 
 **What these tests do not show.** Any real model output (meanings, exercises, mistake categories), SM-2 on real learners, and use with a keyboard or screen reader beyond the automated rules.
 
+## Phase 7 results and what they cover
+
+Source: GitHub Actions on pull request #8 (`phase-7-analytics`).
+
+| Suite | Result |
+|---|---|
+| Backend (unit, contract and integration, real PostgreSQL 16) | **616 passed**, 1 skipped, 92 percent line coverage |
+| Frontend (Vitest, 39 files) | **353 passed** |
+
+- *Pure unit tests (21):* the comparability rule (one run per scoring method, cut where the method or the rubric changes, an earlier method not rejoined, ordering by time), two-attempt comparison (refused across methods with a reason and no numbers, a criterion assessed in only one attempt left out), progress to target (clamped, undefined when there is nothing to measure), weeks and months (Monday starts, December and leap years, empty weeks as zeros), period changes, the plan's history window, and recommendations (each states a fact, at most four, the weakest criterion named only when it clearly trails, nothing invented for a new learner).
+- *Integration tests against PostgreSQL* (`test_analytics.py`, 24 tests, on fixed fixtures): a new learner's zeros and empty series; a single method forming one series with progress to the target; **a method change cutting the series and restarting progress**; a rubric-only change cutting it too; bands never mixed into the measured section; weekly series in the learner's weeks and **time zone**; unfinished sessions not counted; the notebook series; weekly and monthly reports with their comparison period, the January look-back and a bad month refused; history ordering, filtering and paging; **another learner's data never shown**; the Free plan's seven days hiding older sessions in every answer, and the older data coming back when the limit is raised; comparison in either order, across methods, same test refused, unknown and foreign tests 404, outside the plan 403; recommendations with their facts; and a real mock test and conversation showing up.
+- *Frontend:* chart arithmetic (14 tests: tidy axis tops, scaling, the band range inside 0 to 9, paths, ticks, dates), analytics helpers (10), the bar and line charts (data table, empty, a single point, separate lines), the analytics page (measured apart from estimated, six labelled charts, a method change explained, a new learner, estimate-based recommendations, plan limits, report navigation), the history page (list, plan limit, filtering and paging, comparing, refusing across methods, the server's refusal), and axe-core on each.
+
+**Defects found by CI in Phase 7, all fixed.**
+- A loop variable was reused for two different types (`mypy`).
+- Three frontend tests matched text that appears more than once (a legend and its table rows, and two rows with the same change), and two buttons' accessible names were built from separate text pieces. The buttons now have explicit labels.
+
+**What these tests do not show.** Real data over weeks, assistive-technology use of the charts, colour contrast, and behaviour under load.
+
 ## Not yet tested (later phases)
 
 Payment webhooks, quota enforcement endpoints, end-to-end browser journey, load tests, accessibility audit with assistive technology, and the restore drill.

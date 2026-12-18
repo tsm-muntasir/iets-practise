@@ -77,12 +77,11 @@ Not in Phase 1: onboarding UI polish and the dashboard (Phase 2), payments behav
 - **Not built:** the **pronunciation lab** (needs the Azure provider, which does not exist yet, plus reference audio and a decision on accent labelling), the **personalised study plan**, listening and sentence-construction tasks, points and achievements, and a weekly target. Reports and the tutor still say pronunciation is "not assessed".
 - Exit criterion "scheduler and streak logic unit-tested including timezone boundaries" is **met**. "Each module has an end-to-end test" is met for what was built, against scripted providers.
 
-## Phase 7: Analytics
+## Phase 7: Analytics (built, awaiting review)
 
-- Snapshot aggregation jobs and endpoints (`overview`, `progress`, `weekly`, `monthly`).
-- Six charts, reports, history, attempt comparison, recommendations.
-- Comparability rule enforced in queries and tested: series break on rubric or method change; "estimated" and "measured" labels.
-- Exit: aggregation tests with fixed fixtures, rebuild-from-source test, chart tests with empty/sparse data.
+- Built: overview, weekly series, weekly and monthly reports, practice history, attempt comparison and recommendations, six charts, and the two module pages (Progress Analytics, Practice History). **Computed from source on each request, with no snapshot table** (see DATABASE.md). Estimated and measured values are kept apart, trends are cut where the scoring method changes, and every estimate is labelled.
+- **Not built:** the dashboard sections the PRD lists (recent reports, weakness analysis, weekly activity chart on the home page), points and achievements, notifications, and the `analytics_level` tiers (undefined).
+- Exit criteria: aggregation tests on fixed fixtures are done. "Rebuild-from-source test" has no meaning without stored snapshots, so it is not applicable. Chart tests with empty and sparse data are done.
 
 ## Phase 8: Monetization
 
