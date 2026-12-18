@@ -1,3 +1,5 @@
+import re
+
 import pytest
 from sqlalchemy import text
 
@@ -45,7 +47,9 @@ async def test_every_admin_route_in_the_app_is_permission_guarded(client, emails
     )
     assert admin_routes, "no admin routes found"
     for path, method in admin_routes:
-        assert "{" not in path, f"{path}: extend this test to supply path parameters"
+        # A real-looking id: the guard must answer before anything looks the row up.
+        path = re.sub(r"\{[^}]+\}", "00000000-0000-0000-0000-000000000000", path)
+        assert "{" not in path
         anonymous = await client.request(method, path)
         ordinary = await client.request(method, path, headers=bearer(access))
         assert anonymous.status_code == 401, (method, path)

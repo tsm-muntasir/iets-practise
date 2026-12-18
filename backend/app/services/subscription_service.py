@@ -650,13 +650,13 @@ class SubscriptionService:
         payment = await self._own_order(user, payment_id)
         if payment.status != "pending":
             raise Conflict("This order is not waiting for a transaction ID.", code="order_not_open")
-        payment.provider_payment_id = transaction_id
-        payment.status = "pending_review"
         try:
+            # Inside the savepoint: opening one flushes pending changes first, which would escape it.
             async with self.db.begin_nested():
+                payment.provider_payment_id = transaction_id
+                payment.status = "pending_review"
                 await self.db.flush()
         except IntegrityError as exc:
-            # Expire so the failed assignment is not flushed again at commit.
             await self.db.refresh(payment)
             raise Conflict(
                 "That transaction ID has already been used. Check it and try again.",
