@@ -136,11 +136,11 @@ def apply_event(
         if not fresh:
             return changed
         status = STRIPE_STATUS.get(event.provider_status or "", state.status)
-        grace = state.grace_until
-        if status == "past_due" and grace is None:
-            grace = now + timedelta(days=grace_days)
+        grace_end: datetime | None = state.grace_until
+        if status == "past_due" and grace_end is None:
+            grace_end = now + timedelta(days=grace_days)
         if status in ("active", "trialing"):
-            grace = None
+            grace_end = None
         cancel = (
             state.cancel_at_period_end if event.cancel_at_period_end is None else event.cancel_at_period_end
         )
@@ -148,7 +148,7 @@ def apply_event(
             changed,
             status=status,
             cancel_at_period_end=cancel,
-            grace_until=grace,
+            grace_until=grace_end,
             canceled_at=now if status == "expired" else state.canceled_at,
             last_event_at=stamp,
         )
