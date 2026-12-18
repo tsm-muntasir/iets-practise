@@ -59,6 +59,7 @@ from app.services.activity import record_activity
 from app.services.exam_service import DEFAULT_RETENTION_DAYS
 from app.services.grammar_service import ingest_mistakes
 from app.services.quota_service import QuotaService, utcnow
+from app.services.speech_usage import log_speech_usage
 from app.speech.interfaces import AudioInput, Locale, SpeechToTextProvider
 from app.storage.interfaces import ObjectStorage, StorageError
 
@@ -210,9 +211,34 @@ class EvaluationService:
                     data = await self.storage.get(recording.storage_key)
                 except StorageError as exc:
                     raise ProviderUnavailable("recording storage is unavailable", provider="storage") from exc
-                result = await self.stt.transcribe(
-                    AudioInput(data=data, mime_type=recording.mime_type, duration_ms=recording.duration_ms),
-                    language_hint=accent,
+                seconds = max(0, round(recording.duration_ms / 1000)) if recording.duration_ms else None
+                try:
+                    result = await self.stt.transcribe(
+                        AudioInput(
+                            data=data, mime_type=recording.mime_type, duration_ms=recording.duration_ms
+                        ),
+                        language_hint=accent,
+                    )
+                except ProviderError as exc:
+                    await log_speech_usage(
+                        self._factory,
+                        capability="stt",
+                        feature="ielts_transcribe",
+                        provider=exc.provider or self.stt.name,
+                        model=None,
+                        user_id=turn.user_id,
+                        audio_seconds=seconds,
+                        error_code=exc.code,
+                    )
+                    raise
+                await log_speech_usage(
+                    self._factory,
+                    capability="stt",
+                    feature="ielts_transcribe",
+                    provider=result.provider,
+                    model=result.model,
+                    user_id=turn.user_id,
+                    audio_seconds=seconds,
                 )
                 row = TranscriptRow(
                     user_id=turn.user_id,

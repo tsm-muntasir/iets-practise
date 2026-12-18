@@ -81,11 +81,13 @@ def test_paying_during_the_grace_period_restores_the_plan():
     assert paid is not None and paid.status == "active" and paid.grace_until is None
 
 
-def test_the_grace_period_ending_expires_the_subscription_only_through_the_sweep():
+def test_the_sweep_leaves_a_past_due_record_alone_so_a_late_payment_still_restores_it():
     failed = apply_event(active(), ev(T.PAYMENT_FAILED, 5), NOW)
     assert failed is not None
-    assert expire_if_due(failed, NOW + timedelta(days=4)).status == "past_due"
-    assert expire_if_due(failed, NOW + timedelta(days=5, minutes=1)).status == "expired"
+    late = NOW + timedelta(days=9)
+    assert expire_if_due(failed, late).status == "past_due"
+    paid = apply_event(failed, ev(T.PAYMENT_SUCCEEDED, 60 * 24 * 9, period_end=late + MONTH), late)
+    assert paid is not None and paid.status == "active" and paid.grace_until is None
 
 
 def test_the_grace_length_is_configurable():

@@ -31,8 +31,10 @@ celery_app.conf.update(
         "ielts-sweep": {"task": "ielts.sweep", "schedule": 120.0},
         # Every five minutes: end idle tutor conversations and queue feedback that was never made.
         "tutor-sweep": {"task": "tutor.sweep", "schedule": 300.0},
+        # Hourly: end prepaid passes and canceled subscriptions whose paid period is over.
+        "billing-sweep": {"task": "billing.sweep", "schedule": 3600.0},
     },
-    imports=("app.tasks.maintenance", "app.tasks.ielts", "app.tasks.tutor"),
+    imports=("app.tasks.maintenance", "app.tasks.ielts", "app.tasks.tutor", "app.tasks.billing"),
 )
 
 

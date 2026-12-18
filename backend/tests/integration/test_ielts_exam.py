@@ -222,13 +222,20 @@ async def test_the_allowance_is_enforced(client, emails):
 
 # ---- the whole test ------------------------------------------------------------------------------
 async def test_a_full_test_produces_a_labelled_report_with_pronunciation_not_assessed(
-    client, emails, fake_llm, fake_stt, storage
+    client, emails, fake_llm, fake_stt, storage, engine
 ):
     token = await signed_in(client, emails, "a@example.com")
     test_id, last = await full_test(client, token, fake_llm)
     assert last["phase"] == "processing"
     assert len(fake_stt.calls) == 14  # 8 + 1 + 5 answers, each transcribed once
     assert fake_stt.hints[0] == "en-GB"
+    # Every transcription is written to the usage log, so the cost report can see speech cost.
+    stt_rows = await db_value(
+        engine,
+        "SELECT count(*) FROM ai_usage_logs WHERE capability = 'stt' AND feature = 'ielts_transcribe' "
+        "AND status = 'ok'",
+    )
+    assert stt_rows == 14
 
     body = await report(client, token, test_id)
     assert body["status"] == "ready" and body["phase"] == "completed"
@@ -342,13 +349,19 @@ async def test_a_provider_failure_refunds_the_test_and_hides_vendor_details(clie
     assert (await start_test(client, token)).status_code == 201
 
 
-async def test_speech_recognition_failure_refunds_the_test(client, emails, fake_llm, fake_stt):
+async def test_speech_recognition_failure_refunds_the_test(client, emails, fake_llm, fake_stt, engine):
     token = await signed_in(client, emails, "a@example.com")
     fake_stt.default = ProviderUnavailable("down")
     r = await start_test(client, token)
     view = await play_to_the_end(client, token, r.json())
     body = await report(client, token, view["id"])
     assert body["status"] == "failed" and body["error"]["code"] == "provider_unavailable"
+    failed_stt = await db_value(
+        engine,
+        "SELECT count(*) FROM ai_usage_logs WHERE capability = 'stt' AND feature = 'ielts_transcribe' "
+        "AND status = 'error'",
+    )
+    assert failed_stt >= 1  # a failed call is logged too
     assert fake_llm.calls == 0
     assert await mock_tests_used(client, token) == 0
 

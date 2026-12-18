@@ -217,3 +217,28 @@ async def test_webhook_event_ids_are_unique_per_provider(engine):
     with pytest.raises(IntegrityError):
         async with engine.begin() as conn:
             await conn.execute(insert)
+
+
+async def test_a_learner_has_one_open_manual_payment_and_a_transaction_id_is_used_once(engine):
+    insert = text(
+        "INSERT INTO payments (user_id, provider, amount_minor, currency, status, provider_payment_id) "
+        "VALUES (:u, :pv, 100, 'BDT', :s, :t)"
+    )
+    async with engine.begin() as conn:
+        a, b = await _user(conn, "a@example.com"), await _user(conn, "b@example.com")
+        await conn.execute(
+            insert, {"u": a, "pv": "manual", "s": "rejected", "t": None}
+        )  # closed ones are history
+        await conn.execute(insert, {"u": a, "pv": "manual", "s": "rejected", "t": None})
+        await conn.execute(insert, {"u": a, "pv": "manual", "s": "pending", "t": None})
+        await conn.execute(
+            insert, {"u": a, "pv": "stripe", "s": "pending", "t": None}
+        )  # the rule is for manual only
+    with pytest.raises(IntegrityError):  # a second open one for the same learner, even once submitted
+        async with engine.begin() as conn:
+            await conn.execute(insert, {"u": a, "pv": "manual", "s": "pending_review", "t": "TXN-1"})
+    async with engine.begin() as conn:
+        await conn.execute(insert, {"u": b, "pv": "manual", "s": "pending_review", "t": "TXN-2"})
+    with pytest.raises(IntegrityError):  # the same transaction id for another learner
+        async with engine.begin() as conn:
+            await conn.execute(insert, {"u": a, "pv": "manual", "s": "rejected", "t": "TXN-2"})

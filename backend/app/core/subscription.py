@@ -2,7 +2,7 @@
 
     incomplete -> active -> past_due -> active
                        \\-> (cancel at period end) -> expired
-    past_due -> expired            when the grace period ends
+    past_due -> (access stops when the grace period ends; the gateway's events settle the record)
     active (prepaid) -> expired    at the end of the period
 
 Entitlements follow only this state: the status, the plan and the end of the period. Only verified gateway
@@ -179,12 +179,12 @@ def extend_pass(state: SubState | None, days: int, now: datetime) -> SubState:
 def expire_if_due(state: SubState, now: datetime) -> SubState:
     """Run by the sweep. Ends what has run out and leaves everything else alone.
 
-    A recurring subscription that is merely past its period end is NOT ended here: the gateway may still be
-    about to renew it. Access already stops at the period end (see PlanService), and the gateway's own
-    "deleted" event ends the record.
+    A recurring subscription that is merely past its period end, or past due beyond its grace period, is NOT
+    ended here: the gateway may still renew it or collect a retried payment, and a late "paid" event for an
+    ended record would be dropped, leaving a learner who paid without access. Access already stops at the
+    period end and at the end of the grace period (see PlanService). The gateway's own "deleted" event, or a
+    payment, settles the record.
     """
-    if state.status == "past_due" and state.grace_until is not None and state.grace_until <= now:
-        return replace(state, status="expired", auto_renew=False)
     ends_for_good = state.cancel_at_period_end or not state.auto_renew
     if (
         state.status in ("active", "trialing")

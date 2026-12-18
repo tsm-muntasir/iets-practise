@@ -80,6 +80,7 @@ class Settings(BaseSettings):
     rl_account_actions: tuple[int, int] = (5, 3600)  # password change, deletion request
     rl_export_user: tuple[int, int] = (3, 3600)
     rl_contact_ip: tuple[int, int] = (5, 3600)
+    rl_webhook_ip: tuple[int, int] = (600, 60)  # per sender address; the signature is the real check
     rl_tutor_speech: tuple[int, int] = (120, 3600)  # tutor replies read aloud, per learner
 
     # Provider selection (see docs/PROVIDERS.md). "none" disables a capability.
