@@ -149,6 +149,22 @@ Source: GitHub Actions on pull request #8 (`phase-7-analytics`).
 
 **What these tests do not show.** Real data over weeks, assistive-technology use of the charts, colour contrast, and behaviour under load.
 
+## Phase 8 results and what they cover
+
+Source: GitHub Actions on pull request #9 (`phase-8-payments`).
+
+| Suite | Result |
+|---|---|
+| Backend (unit, contract and integration, real PostgreSQL 16) | **768 passed, 1 skipped, 93 percent line coverage** |
+| Frontend (Vitest) | **387 passed (40 files)** |
+
+- *Pure unit tests:* the subscription state machine (28: activation, renewal, failure, grace, recovery, cancel, expiry, prepaid extension, late and duplicate events, an ended subscription not revived); Stripe signature checking and event mapping on signed fixtures (29: valid, missing, malformed, wrong secret, altered body, stale and future timestamps, several signatures, both API-version shapes for period and invoice subscription); speech prices and cost arithmetic (14).
+- *Contract tests (mocked Stripe):* the checkout request carries our user and price id, error replies become provider errors that do not repeat Stripe's message, unsafe or missing checkout addresses are refused, cancel and portal requests.
+- *Integration tests against PostgreSQL* (`test_payments_stripe.py`, `test_payments_manual.py`, `test_cost_report.py`, plus RBAC and schema additions): everything off by default; forged, unsigned, altered and stale webhooks change nothing; a verified event grants the plan; a duplicate is applied once; a payment ahead of its subscription is retried and then applied; an older event cannot undo a newer one or shorten a period; failed payment, grace, its end and recovery as seen through `/users/me/plan`; cancel, the sweep, a late renewal; plan change in the portal; unknown price, unknown user and a second live subscription kept for an admin; refunds and disputes; checkout refusals; one learner cannot see another's subscription; the manual flow end to end (order, submit, approve, extension, a different tier blocked, one open order, reused transaction id, withdraw, reject with a reason, access by role); the cost report with and without prices, price start dates, windows and the mock-test average; STT usage now logged for mock tests; the database rules for one open manual payment and one use per transaction id.
+- *Frontend:* the subscription page (nothing to buy when payments are off, card and pass offers with the price in the button name, redirect only through the safe-URL helper, order panel, transaction id check, waiting for review, cancel with confirmation, grace warning, pass rules, payment history, return from checkout that does not claim success until the plan changes, axe on two states), billing helpers, the upgrade link on a quota error.
+
+**What these tests do not show.** Anything about real Stripe (see PAYMENTS.md section 9), real manual payments, how the pages look and work with a screen reader, and behaviour under load or with two webhooks racing in production.
+
 ## Not yet tested (later phases)
 
-Payment webhooks, quota enforcement endpoints, end-to-end browser journey, load tests, accessibility audit with assistive technology, and the restore drill.
+A Stripe test-mode run, end-to-end browser journey, load tests, accessibility audit with assistive technology, and the restore drill.

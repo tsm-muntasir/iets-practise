@@ -31,45 +31,57 @@ Last updated: 2026-12-18
 
 | Suite | Result |
 |---|---|
-| Backend (unit, contract and integration, real PostgreSQL 16) | 616 passed, 1 skipped, 92 percent line coverage |
-| Migrations `0001` to `0008` | Unchanged this phase, still clean |
-| Backend lint, format and `mypy app` (128 files) | Clean |
-| Frontend (Vitest, 39 files) | 353 passed |
-| Frontend `tsc` strict, ESLint, production build, axe-core on both new pages and the charts | Clean |
+| Backend (unit, contract and integration, real PostgreSQL 16) | 768 passed, 1 skipped, 93 percent line coverage |
+| Migrations `0001` to `0009` (up, down, up, `alembic check`) | Clean |
+| Backend lint, format and `mypy app` strict (137 files) | Clean |
+| Frontend (Vitest) | 387 passed (40 files) |
+| Frontend `tsc` strict, ESLint, production build, axe-core on the subscription page | Clean |
 | Containers, Nginx, secret scan, dependency audit | Clean |
 
-mypy found one variable reused with two types in the first push, which is fixed. Details: [TESTING.md](TESTING.md).
+CI found three defects in the first pushes, all fixed: a unique-key conflict on a reused transaction ID escaped its savepoint (opening a savepoint flushes pending changes first), the route-enumeration test did not know about routes with an id in the path, and `mypy` flagged one variable reused with two types. Details: [TESTING.md](TESTING.md).
 
 ## What is not verified
 
-- **No real data.** The tests use fixed fixtures and flows against scripted providers. Nobody has looked at these charts with a real learner's six weeks of practice.
-- **The bands themselves.** Analytics faithfully draws estimates that have never been compared with an examiner's scores.
-- **Colour contrast, screen readers and keyboard use of the charts.** Automated checks pass. Nobody has used them with assistive technology.
-- **Speaking minutes** come from the time recorded per session. For a mock test that is the length of the recorded answers, and for a conversation, of the spoken turns. Typed turns count as zero minutes.
-- Everything still unverified from Phases 3 to 6.
+- **Stripe.** No real Stripe call, event or webhook has happened, because no keys were available. The tests use events written from Stripe's documentation and a stand-in for its API. Field names, the event list, how the period dates are reported (they differ between API versions) and how the invoice points to its subscription are all **[Verify]** in Stripe test mode. A test run needs your test keys and Price ids.
+- **A real manual payment.** Nobody has made, checked and approved one, and your instructions text does not exist yet.
+- **Amounts.** The app shows `plan_prices` and does not check them against Stripe. If they differ, learners are charged Stripe's amount.
+- **Costs.** No prices are entered, so the cost report shows unknown cost wherever a call has no price. Nobody has seen it with real usage. It leaves out payment fees, tax, storage and hosting.
+- Everything still unverified from Phases 3 to 7.
 
 ## Not built
 
-- The home-page dashboard sections the PRD lists (recent reports, weakness analysis, weekly activity chart), points, achievements, notifications, and the `analytics_level` tiers.
-- Anything on pronunciation, since the lab does not exist.
+- Promo codes (what a code does is undefined), tax and invoices, reminder emails (expiry, failed payment), an email when a pass is approved or rejected, a receipt for manual passes, screenshots with a manual payment.
+- A local Bangladesh gateway. None is chosen, and each needs its own eligibility and API check.
+- Access changes on refund or dispute. Both are recorded and left to a person.
+- The pronunciation lab and the study plan. The `analytics_level` tiers.
+
+## Known gap
+
+If a learner's card checkout completes while a manual pass is running, the card subscription is not recorded. The event is kept as `failed` for an admin and the learner has been charged, so an admin must refund it or resolve it by hand. Checkout is blocked while a live subscription exists, so this needs an approval during checkout.
 
 ## Decisions for you
 
 | Decision | Why it matters |
 |---|---|
-| What basic, standard and advanced analytics should include | The plan table promises three levels. Right now every plan gets everything, limited only by days of history |
-| Is a 7-day history on the Free plan what you want? | With one mock test a month, a Free learner will almost never see a band chart |
-| Approve the pronunciation lab (needs Azure Speech key and region, and your decision on en-GB phoneme feedback and reference voices) | Still the largest missing piece |
+| Prices: monthly, yearly, and BDT for passes | Nothing can be sold until `plan_prices` rows exist. The cost report is the input to this |
+| Stripe test keys and Price ids | Needed for the test-mode run that Phase 8 still owes |
+| Bangladesh: stay with manual approval, or pick a gateway | Manual approval does not scale and a person must check every payment |
+| The manual payment instructions text | Learners cannot order a pass until it is written |
+| Should a refund or a dispute remove access? | Today neither does |
+| Promo codes: what should a code do? | Not built until this is defined |
+| Tax and invoices | Needs an accountant |
+| Approve the pronunciation lab (Azure Speech key and region) | Still the largest missing piece |
+| What basic, standard and advanced analytics should include | `analytics_level` does nothing today |
 | Groq: language model, speech recognition, or not at all? | Not approved, so nothing uses it. Revoke the key you pasted in chat either way |
 
 ## Open decisions carried over
 
-Where recordings live (disk or S3), an IELTS instructor for the question bank and calibration, whether the Free plan includes the tutor, tutor voice and accent, yearly and BDT prices, Bangladesh gateway, email provider and sender, support inbox, company legal details and legal review, VM provider and domain, refund and tax policy.
+Where recordings live (disk or S3), an IELTS instructor for the question bank and calibration, whether the Free plan includes the tutor, tutor voice and accent, email provider and sender, support inbox, company legal details and legal review, VM provider and domain.
 
 ## Risks
 
-1. A chart of estimated bands looks more certain than it is. The labels, the method-change cuts and the "based on an estimate" marks reduce this and do not remove it.
-2. Everything is computed per request. That is fine for a learner's own few hundred rows, and unmeasured under real load.
+1. Money. The webhook code has never met a real Stripe event. A wrong field name would mean a paid learner gets no plan, or a plan without payment. The test-mode run is the check, and it should come before any live key.
+2. A manual approval depends on a person checking a real account statement. A mistake there is a financial mistake.
 3. Several features depend on providers nobody has called: speech recognition, the AI model, speech output.
 4. GitHub Actions are pinned by major version, not commit hash.
 5. A commit pushed by the lock-file workflow does not trigger CI by itself.
