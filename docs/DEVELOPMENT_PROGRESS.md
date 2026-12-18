@@ -1,6 +1,6 @@
 # Development Progress
 
-Last updated: 2026-12-17
+Last updated: 2026-12-18
 
 ## Status
 
@@ -12,18 +12,20 @@ Last updated: 2026-12-17
 | 4 IELTS examination | Done and merged. Never run against a real provider, browser microphone or examiner |
 | 5 AI speaking tutor | Done and merged. Never run against a real provider |
 | 6 Learning modules | Merged, but **only part of Phase 6**: the pronunciation lab and the study plan are not built |
-| 7 Analytics | **Built, CI green, awaiting your review** (PR #8) |
+| 7 Analytics | Done and merged |
+| 8 Subscriptions, payments and the cost model | **Built, CI green, awaiting your review** (PR #9). **Never run against Stripe** |
 
-## Phase 7: what was built
+## Phase 8: what was built
 
-**Progress analytics, worked out fresh from the source tables on every request.** There is no stored snapshot that could disagree with the truth, and nothing to rebuild.
+**Subscriptions and payments, and the cost model.** Payments stay **off** until you set `PAYMENTS_ENABLED=true` and supply what each method needs.
 
-- **Estimated and measured are kept apart.** A band is an AI-generated estimate and carries the "AI-generated practice estimate — not an official IELTS score." label wherever it appears. Minutes spoken, sessions, days practised, words per minute and counts are measured. Every response has a `measured` section and an `estimated` section, and every chart says which it is.
-- **No trend across a change of method.** Every score carries the rubric version and scoring method that made it. Scores are grouped into runs of the same method, each run is drawn as its own line, and the page says when the method changed and that scores on the two sides should not be compared. "Progress to target" uses only the newest run, so a method change cannot look like improvement. Comparing two mock tests made by different methods is refused with the reason, and no difference in bands is shown. Their measured changes (speaking speed, fillers, words) still are, because those are counts.
-- **Overview:** streak, totals, the latest estimated band and its criteria, progress towards the target band, and up to four recommendations. **Each recommendation names the fact behind it** (for example "your lowest estimated band was 5.0, against 6.5 for your best"), and says when it rests on an estimate.
-- **Six charts**, each with a plain-text summary and a table of the numbers: estimated overall band over time, estimated band by criterion against the target, minutes spoken each week, days practised each week, speaking speed in mock tests, and words in the notebook. They are drawn with plain SVG, with no charting library, and differ by dash and marker as well as colour. With no data a chart says "Nothing to show yet" and with one point it draws one point.
-- **Weekly and monthly reports** compare a period with the one before, in the learner's own calendar days and time zone. **Practice History** lists every finished mock test and conversation, with filters, paging and a compare option.
-- **Plan limits.** `history_days` (7 on Free) now limits everything analytics shows, and the pages say so. Older data is kept, not deleted. **`analytics_level` is not enforced, because nothing defines what basic, standard and advanced should contain.**
+- **Cost model.** `GET /admin/costs` shows, per feature: calls, tokens, audio seconds, characters, known cost, estimated speech cost and calls whose cost is unknown. It gives the cost of a mock test only when every call in it has a price. **Nothing is priced until you enter prices** (language-model prices and the new speech prices). Unknown is never shown as zero. Speech to text in the mock test was not being logged, so it is now.
+- **Card payments (Stripe).** Hosted checkout, customer portal, cancel at period end, and signed webhooks. A return from checkout never grants a plan: only a verified webhook does. Events are stored once, can arrive late or out of order, and can be redelivered without harm. A failed payment keeps the plan on for 5 days (configurable) and then turns it off, and a later payment turns it back on.
+- **Bangladesh prepaid passes.** The learner orders a pass, pays outside the app, and enters the transaction ID. An admin checks it and approves or rejects (a rejection needs a reason the learner can read). Nothing is granted before approval. One open order per learner, and one use per transaction ID. Buying the same plan again adds days. A different plan while a pass runs is refused.
+- **Subscription page.** Plan, status in plain words, manage and cancel, prices and buttons that appear only when that way of paying really works, the order panel with the reference and your instructions text, and the payment history. Quota errors now link to it.
+- **An hourly sweep** ends passes and canceled subscriptions whose period is over.
+
+**Changed from the first design.** A card subscription that is late or past due beyond grace is no longer closed by the sweep, because a late successful retry from Stripe would then be dropped and the learner would pay and get nothing. Access is still off. See PAYMENTS.md section 5.
 
 ## Test results
 
