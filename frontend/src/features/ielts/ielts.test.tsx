@@ -199,6 +199,7 @@ describe('IeltsHomePage', () => {
     await user.click(start)
     await user.click(screen.getByRole('button', { name: 'Start now' }))
     expect(await screen.findByText('You have used your allowance for now.')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'See your plan and upgrade options' })).toHaveAttribute('href', '/app/subscription')
   })
 
   it('is disabled when there are no mock tests left', async () => {

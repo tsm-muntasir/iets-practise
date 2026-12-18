@@ -1,5 +1,4 @@
 import json
-from datetime import UTC, datetime
 
 from fastapi import APIRouter, Response, status
 
@@ -43,8 +42,8 @@ async def complete_onboarding(body: OnboardingRequest, user: CurrentUser, svc: U
 
 
 @router.get("/me/plan", response_model=MyPlanResponse)
-async def my_plan(user: CurrentUser, db: Db) -> MyPlanResponse:
-    plan, entitlements, source = await PlanService(db).for_user(user.id, datetime.now(UTC))
+async def my_plan(user: CurrentUser, db: Db, state: State) -> MyPlanResponse:
+    plan, entitlements, source = await PlanService(db).for_user(user.id, state.clock())
     return MyPlanResponse(plan_code=plan.code, plan_name=plan.name, entitlements=entitlements, source=source)
 
 

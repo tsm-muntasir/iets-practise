@@ -83,7 +83,14 @@ Not in Phase 1: onboarding UI polish and the dashboard (Phase 2), payments behav
 - **Not built:** the dashboard sections the PRD lists (recent reports, weakness analysis, weekly activity chart on the home page), points and achievements, notifications, and the `analytics_level` tiers (undefined).
 - Exit criteria: aggregation tests on fixed fixtures are done. "Rebuild-from-source test" has no meaning without stored snapshots, so it is not applicable. Chart tests with empty and sparse data are done.
 
-## Phase 8: Monetization
+## Phase 8: Monetization (built, awaiting review)
+
+- Built: the cost model report (`GET /admin/costs`, speech prices, speech to text now logged for mock tests), the subscription state machine, Stripe checkout, customer portal, cancellation and signed webhooks (idempotent, tolerant of late and out-of-order events), failed payment and grace, manual Bangladesh prepaid passes with admin approval, payment history, the subscription page, upgrade links on quota errors, and the hourly sweep. Details and what is unverified: [PAYMENTS.md](PAYMENTS.md).
+- **Not built:** promo codes, tax and invoices, reminder and approval emails, a local Bangladesh gateway (none chosen), screenshots for manual payments, automatic access changes on refund or dispute.
+- **Not verified:** no real Stripe call has been made. A test-mode run needs your keys and Price ids.
+- Exit criteria met except the Stripe test-mode run.
+
+Original plan, for reference:
 
 - Cost model task first: measure per-minute and per-mock-test AI cost from `ai_usage_logs`, then review quotas and prices (QUOTAS.md section 7).
 - Quota and entitlement service (`usage_counters`, atomic reservation, refunds, `GET /usage/allowances`). The reservation code is written earlier, in Phase 3, because the AI gateway needs it.
@@ -137,5 +144,5 @@ Not in Phase 1: onboarding UI polish and the dashboard (Phase 2), payments behav
 | 5 | Email provider and sender domain (Phase 1 ships console and SMTP backends) | Phase 1 deploy |
 | 6 | Cloud VM provider and domain name | Phase 10 |
 | 7 | Who will rate calibration samples, and whether a second rater is available | Phase 4 |
-| 8 | Whether any dispute or refund policy applies to access (PAYMENTS.md section 3) | Phase 8 |
+| 8 | Whether a refund or dispute should remove access (PAYMENTS.md sections 3 and 10). Today neither does | Open |
 | 9 | Tax and invoice requirements per country (accountant) | Phase 8 |

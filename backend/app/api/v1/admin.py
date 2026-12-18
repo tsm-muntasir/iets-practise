@@ -1,10 +1,10 @@
-"""Admin endpoints. Every route is guarded at the router level by a database-backed permission.
+"""Admin endpoints. Every route is guarded by a database-backed permission, never by anything the client says.
 
-Phase 1 ships only two read-only routes. They are real (they read real data), and they let
-the RBAC tests prove that ordinary users and anonymous callers are refused. The rest of the
-admin API is built in Phase 9.
+Built so far: user search, provider status and a live test, AI usage and prices, the cost report, speech
+prices, manual payment instructions, and the payment review queue. The rest of the admin API is Phase 9.
 """
 
+import uuid
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from typing import Annotated, Any
@@ -15,7 +15,8 @@ from sqlalchemy import func, select
 from app.ai.gateway import PRICING_KEY
 from app.ai.library import CONNECTIVITY_CHECK
 from app.ai.pricing import PricingError, parse_entries
-from app.api.deps import Client, Db, State, require_permission
+from app.api.deps import Client, Db, State, SubscriptionSvc, require_permission
+from app.core.costs import SPEECH_PRICING_KEY, SpeechPricingError, parse_speech_prices
 from app.core.errors import AppError
 from app.core.provider_errors import ProviderError
 from app.core.provider_status import evaluate_all
@@ -24,8 +25,20 @@ from app.models.identity import User
 from app.repositories.settings import SettingsRepository
 from app.repositories.users import AuthRepository, UserRepository
 from app.schemas.ai import PricingIn, PricingOut, ProviderTestResult
+from app.schemas.billing import (
+    AdminPaymentOut,
+    InstructionsIn,
+    InstructionsOut,
+    RejectIn,
+    SpeechPriceIn,
+    SpeechPricingIn,
+    SpeechPricingOut,
+    WebhookEventOut,
+)
 from app.schemas.common import Page
 from app.schemas.users import AdminUserOut
+from app.services.cost_report import cost_report
+from app.services.subscription_service import INSTRUCTIONS_KEY
 
 router = APIRouter(prefix="/admin", tags=["admin"])
 
@@ -239,3 +252,134 @@ async def put_pricing(
     )
     await db.commit()
     return PricingOut(entries=entries, configured=bool(entries), warning=None if entries else _NO_PRICES)
+
+
+@router.get("/costs", dependencies=[Depends(require_permission("admin:system:read"))])
+async def costs(db: Db, state: State, days: Annotated[int, Query(ge=1, le=365)] = 30) -> dict[str, Any]:
+    """What each feature costs to run, from logged usage and the prices an admin has entered."""
+    return await cost_report(db, days, state.clock())
+
+
+@router.get(
+    "/system/speech-pricing",
+    response_model=SpeechPricingOut,
+    dependencies=[Depends(require_permission("admin:system:read"))],
+)
+async def get_speech_pricing(db: Db) -> SpeechPricingOut:
+    stored = await SettingsRepository(db).get(SPEECH_PRICING_KEY)
+    entries = [SpeechPriceIn(**e) for e in (stored or {}).get("entries", [])]
+    return SpeechPricingOut(entries=entries, configured=bool(entries))
+
+
+@router.put("/system/speech-pricing", response_model=SpeechPricingOut)
+async def put_speech_pricing(
+    body: SpeechPricingIn,
+    db: Db,
+    client: Client,
+    admin: Annotated[User, Depends(require_permission("admin:system:write"))],
+) -> SpeechPricingOut:
+    """Speech to text: USD per audio minute. Text to speech: USD per million characters. Never guessed."""
+    try:
+        parsed = parse_speech_prices([e.model_dump() for e in body.entries])
+    except SpeechPricingError as exc:
+        raise AppError(str(exc), code="invalid_pricing", status_code=422) from exc
+    entries = [
+        {
+            "provider": p.provider,
+            "capability": p.capability,
+            "usd_per_unit": format(p.usd_per_unit.normalize(), "f"),  # "15", never "1.5E+1"
+            "effective_from": p.effective_from.isoformat(),
+        }
+        for p in parsed
+    ]
+    await SettingsRepository(db).put(SPEECH_PRICING_KEY, {"entries": entries}, admin.id)
+    AuthRepository(db).add_audit(
+        action="admin.speech_pricing_updated",
+        actor_user_id=admin.id,
+        ip=client.ip,
+        meta={"entries_after": len(entries)},
+    )
+    await db.commit()
+    return SpeechPricingOut(entries=[SpeechPriceIn(**e) for e in entries], configured=bool(entries))
+
+
+@router.get(
+    "/system/manual-payment-instructions",
+    response_model=InstructionsOut,
+    dependencies=[Depends(require_permission("admin:payments:read"))],
+)
+async def get_instructions(db: Db) -> InstructionsOut:
+    stored = await SettingsRepository(db).get(INSTRUCTIONS_KEY)
+    text = (stored or {}).get("text")
+    return InstructionsOut(text=text, configured=bool(text))
+
+
+@router.put("/system/manual-payment-instructions", response_model=InstructionsOut)
+async def put_instructions(
+    body: InstructionsIn,
+    db: Db,
+    client: Client,
+    admin: Annotated[User, Depends(require_permission("admin:system:write"))],
+) -> InstructionsOut:
+    """How a learner sends a manual payment. Written by the owner and shown to learners as plain text."""
+    text = body.text.strip()
+    await SettingsRepository(db).put(INSTRUCTIONS_KEY, {"text": text}, admin.id)
+    AuthRepository(db).add_audit(
+        action="admin.payment_instructions_updated", actor_user_id=admin.id, ip=client.ip
+    )
+    await db.commit()
+    return InstructionsOut(text=text, configured=True)
+
+
+@router.get(
+    "/payments",
+    response_model=Page[AdminPaymentOut],
+    dependencies=[Depends(require_permission("admin:payments:read"))],
+)
+async def list_payments(
+    svc: SubscriptionSvc,
+    status: Annotated[
+        str | None, Query(pattern="^(pending|pending_review|succeeded|failed|refunded|rejected)$")
+    ] = None,
+    provider: Annotated[str | None, Query(pattern="^(stripe|manual)$")] = None,
+    page: Annotated[int, Query(ge=1, le=10_000)] = 1,
+    page_size: Annotated[int, Query(ge=1, le=100)] = 20,
+) -> Page[AdminPaymentOut]:
+    items, total = await svc.admin_list(
+        status=status, provider=provider, limit=page_size, offset=(page - 1) * page_size
+    )
+    return Page[AdminPaymentOut](items=items, total=total, page=page, page_size=page_size)
+
+
+@router.get(
+    "/payments/webhook-events",
+    response_model=list[WebhookEventOut],
+    dependencies=[Depends(require_permission("admin:payments:read"))],
+)
+async def webhook_events(
+    svc: SubscriptionSvc,
+    status: Annotated[str | None, Query(pattern="^(received|processed|failed)$")] = None,
+) -> list[WebhookEventOut]:
+    """Events the gateway sent. `failed` ones need a person: they were not applied."""
+    return await svc.admin_webhook_events(status)
+
+
+@router.post("/payments/{payment_id}/approve", response_model=AdminPaymentOut)
+async def approve_payment(
+    payment_id: uuid.UUID,
+    svc: SubscriptionSvc,
+    client: Client,
+    admin: Annotated[User, Depends(require_permission("admin:payments:approve"))],
+) -> AdminPaymentOut:
+    return await svc.admin_approve(admin, payment_id, client.ip)
+
+
+@router.post("/payments/{payment_id}/reject", response_model=AdminPaymentOut)
+async def reject_payment(
+    payment_id: uuid.UUID,
+    body: RejectIn,
+    svc: SubscriptionSvc,
+    client: Client,
+    admin: Annotated[User, Depends(require_permission("admin:payments:approve"))],
+) -> AdminPaymentOut:
+    return await svc.admin_reject(admin, payment_id, body.note, client.ip)

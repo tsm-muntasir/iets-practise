@@ -8,6 +8,7 @@ import { useAsync } from '../../hooks/useAsync'
 import { fetchModes, fetchTutorStatus, listSessions, startSession } from '../../services/tutorApi'
 import type { FeedbackMode, ModeId, TutorLevel } from '../../types/tutor'
 import { normalizeApiError } from '../../utils/errors'
+import { UpgradeLink } from '../../components/UpgradeLink'
 import { formatDate } from '../../utils/format'
 import { describeMissing, describeSessionState, FEEDBACK_OPTIONS, isOpen, LEVEL_OPTIONS, modeLabel } from '../../utils/tutor'
 
@@ -23,6 +24,7 @@ export function TutorHomePage() {
   const [level, setLevel] = useState<TutorLevel | ''>('')
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<string | null>(null)
+  const [overQuota, setOverQuota] = useState(false)
   const [existing, setExisting] = useState<string | null>(null)
 
   const open = sessions.data?.find(isOpen)
@@ -33,6 +35,7 @@ export function TutorHomePage() {
     event.preventDefault()
     setBusy(true)
     setProblem(null)
+    setOverQuota(false)
     setExisting(null)
     try {
       const created = await startSession({
@@ -47,6 +50,7 @@ export function TutorHomePage() {
       const ids = err.details['session_ids']
       if (err.code === 'too_many_sessions' && Array.isArray(ids) && typeof ids[0] === 'string') setExisting(ids[0])
       setProblem(err.message)
+      setOverQuota(err.code === 'quota_exceeded')
     } finally {
       setBusy(false)
     }
@@ -63,6 +67,7 @@ export function TutorHomePage() {
         <Alert kind="danger">
           {problem}{' '}
           {existing && <Link to={`/app/tutor/${existing}`}>Go back to your conversation</Link>}
+          {overQuota && <UpgradeLink />}
         </Alert>
       )}
 

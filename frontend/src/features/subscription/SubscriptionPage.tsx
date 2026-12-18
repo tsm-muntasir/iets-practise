@@ -1,20 +1,53 @@
-import { Link } from 'react-router-dom'
+import { useSearchParams } from 'react-router-dom'
 
+import { Alert } from '../../components/feedback'
 import { AsyncView, Card, PageHeader } from '../../components/ui'
 import { useAsync } from '../../hooks/useAsync'
+import { fetchCurrentSubscription, fetchPayments } from '../../services/billingApi'
 import { fetchPlans } from '../../services/publicApi'
 import { fetchAllowances, fetchMyPlan } from '../../services/usersApi'
 import { describeAllowance } from '../../utils/allowances'
 import { featureLines } from '../../utils/plans'
+import { ManualOrderPanel } from './ManualOrderPanel'
+import { PaymentHistory } from './PaymentHistory'
+import { SubscriptionStatusCard } from './SubscriptionStatusCard'
+import { UpgradeCard } from './UpgradeCard'
 
 export function SubscriptionPage() {
   const mine = useAsync(fetchMyPlan)
   const plans = useAsync(fetchPlans)
   const allowances = useAsync(fetchAllowances)
+  const billing = useAsync(fetchCurrentSubscription)
+  const payments = useAsync(fetchPayments)
+  const [params] = useSearchParams()
+  const checkout = params.get('checkout')
+
+  // After any change, everything that depends on the plan is read again from the server.
+  const refresh = () => {
+    mine.reload()
+    allowances.reload()
+    billing.reload()
+    payments.reload()
+  }
+  const onPaidPlan = mine.data !== null && mine.data.plan_code !== 'free'
 
   return (
     <>
       <PageHeader title="Subscription" subtitle="Your plan and what it includes." />
+      {checkout === 'success' &&
+        mine.data !== null &&
+        (onPaidPlan ? (
+          <Alert kind="success">Your subscription is active. Thank you.</Alert>
+        ) : (
+          <Alert kind="info">
+            We are waiting for the payment provider to confirm your payment. Your plan changes only when that confirmation arrives, which is
+            usually within a minute.{' '}
+            <button type="button" className="btn btn-link p-0 align-baseline" onClick={refresh}>
+              Check again
+            </button>
+          </Alert>
+        ))}
+      {checkout === 'canceled' && <Alert kind="info">Checkout was canceled. You have not been charged.</Alert>}
       <AsyncView loading={mine.loading} error={mine.error} onRetry={mine.reload} label="Loading your plan">
         {mine.data && (
           <Card title="Current plan">
@@ -66,18 +99,28 @@ export function SubscriptionPage() {
         </AsyncView>
       </div>
       <div className="mt-3">
-        <AsyncView loading={plans.loading} error={plans.error} onRetry={plans.reload} label="Loading plans">
-          {plans.data && (
-            <Card title="Upgrades">
-              {plans.data.payments_enabled ? (
-                <p className="mb-0">Payments are enabled. <Link to="/pricing">See plans</Link>.</p>
-              ) : (
-                <p className="mb-0">
-                  Paid plans are not open yet, so there is nothing to buy right now. You will see prices on the{' '}
-                  <Link to="/pricing">plans page</Link> before they open.
-                </p>
-              )}
-            </Card>
+        <AsyncView loading={billing.loading} error={billing.error} onRetry={billing.reload} label="Loading your subscription">
+          {billing.data?.subscription && <SubscriptionStatusCard sub={billing.data.subscription} onChanged={refresh} />}
+          {billing.data?.open_manual_order && (
+            <div className="mt-3">
+              <ManualOrderPanel
+                order={billing.data.open_manual_order}
+                instructions={billing.data.manual_payment_instructions}
+                onChanged={refresh}
+              />
+            </div>
+          )}
+        </AsyncView>
+      </div>
+      <div className="mt-3">
+        <AsyncView loading={plans.loading || billing.loading} error={plans.error ?? billing.error} onRetry={refresh} label="Loading plans">
+          {plans.data && billing.data && <UpgradeCard plans={plans.data.plans} billing={billing.data} onChanged={refresh} />}
+        </AsyncView>
+      </div>
+      <div className="mt-3">
+        <AsyncView loading={payments.loading} error={payments.error} onRetry={payments.reload} label="Loading your payments">
+          {payments.data && (payments.data.length > 0 || billing.data?.payments_enabled === true) && (
+            <PaymentHistory payments={payments.data} />
           )}
         </AsyncView>
       </div>

@@ -10,6 +10,7 @@ import { useAsync } from '../../hooks/useAsync'
 import { fetchExamStatus, listTests, startTest } from '../../services/ieltsApi'
 import { fetchAllowances } from '../../services/usersApi'
 import { normalizeApiError } from '../../utils/errors'
+import { UpgradeLink } from '../../components/UpgradeLink'
 import { formatDate } from '../../utils/format'
 import { describeMissing, describeTestState, formatBand, isActive } from '../../utils/ielts'
 import { MicMeter } from './MicMeter'
@@ -24,6 +25,7 @@ export function IeltsHomePage() {
   const [confirming, setConfirming] = useState(false)
   const [starting, setStarting] = useState(false)
   const [problem, setProblem] = useState<string | null>(null)
+  const [overQuota, setOverQuota] = useState(false)
   const capability = browserCapability()
 
   const mock = allowances.data?.find((a) => a.feature === 'mock_tests')
@@ -35,6 +37,7 @@ export function IeltsHomePage() {
   async function begin() {
     setStarting(true)
     setProblem(null)
+    setOverQuota(false)
     try {
       const view = await startTest(user?.profile.ielts_module ?? 'academic', null)
       recorder.release()
@@ -47,6 +50,7 @@ export function IeltsHomePage() {
         return
       }
       setProblem(err.message)
+      setOverQuota(err.code === 'quota_exceeded')
       setConfirming(false)
       allowances.reload()
     } finally {
@@ -62,7 +66,11 @@ export function IeltsHomePage() {
       />
       <Alert kind="info">{SCORE_DISCLAIMER}</Alert>
 
-      {problem && <Alert kind="danger">{problem}</Alert>}
+      {problem && (
+        <Alert kind="danger">
+          {problem} {overQuota && <UpgradeLink />}
+        </Alert>
+      )}
 
       {active && (
         <Card title="Test in progress">

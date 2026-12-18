@@ -1,6 +1,6 @@
 # Development Progress
 
-Last updated: 2026-12-17
+Last updated: 2026-12-18
 
 ## Status
 
@@ -12,62 +12,76 @@ Last updated: 2026-12-17
 | 4 IELTS examination | Done and merged. Never run against a real provider, browser microphone or examiner |
 | 5 AI speaking tutor | Done and merged. Never run against a real provider |
 | 6 Learning modules | Merged, but **only part of Phase 6**: the pronunciation lab and the study plan are not built |
-| 7 Analytics | **Built, CI green, awaiting your review** (PR #8) |
+| 7 Analytics | Done and merged |
+| 8 Subscriptions, payments and the cost model | **Built, CI green, awaiting your review** (PR #9). **Never run against Stripe** |
 
-## Phase 7: what was built
+## Phase 8: what was built
 
-**Progress analytics, worked out fresh from the source tables on every request.** There is no stored snapshot that could disagree with the truth, and nothing to rebuild.
+**Subscriptions and payments, and the cost model.** Payments stay **off** until you set `PAYMENTS_ENABLED=true` and supply what each method needs.
 
-- **Estimated and measured are kept apart.** A band is an AI-generated estimate and carries the "AI-generated practice estimate — not an official IELTS score." label wherever it appears. Minutes spoken, sessions, days practised, words per minute and counts are measured. Every response has a `measured` section and an `estimated` section, and every chart says which it is.
-- **No trend across a change of method.** Every score carries the rubric version and scoring method that made it. Scores are grouped into runs of the same method, each run is drawn as its own line, and the page says when the method changed and that scores on the two sides should not be compared. "Progress to target" uses only the newest run, so a method change cannot look like improvement. Comparing two mock tests made by different methods is refused with the reason, and no difference in bands is shown. Their measured changes (speaking speed, fillers, words) still are, because those are counts.
-- **Overview:** streak, totals, the latest estimated band and its criteria, progress towards the target band, and up to four recommendations. **Each recommendation names the fact behind it** (for example "your lowest estimated band was 5.0, against 6.5 for your best"), and says when it rests on an estimate.
-- **Six charts**, each with a plain-text summary and a table of the numbers: estimated overall band over time, estimated band by criterion against the target, minutes spoken each week, days practised each week, speaking speed in mock tests, and words in the notebook. They are drawn with plain SVG, with no charting library, and differ by dash and marker as well as colour. With no data a chart says "Nothing to show yet" and with one point it draws one point.
-- **Weekly and monthly reports** compare a period with the one before, in the learner's own calendar days and time zone. **Practice History** lists every finished mock test and conversation, with filters, paging and a compare option.
-- **Plan limits.** `history_days` (7 on Free) now limits everything analytics shows, and the pages say so. Older data is kept, not deleted. **`analytics_level` is not enforced, because nothing defines what basic, standard and advanced should contain.**
+- **Cost model.** `GET /admin/costs` shows, per feature: calls, tokens, audio seconds, characters, known cost, estimated speech cost and calls whose cost is unknown. It gives the cost of a mock test only when every call in it has a price. **Nothing is priced until you enter prices** (language-model prices and the new speech prices). Unknown is never shown as zero. Speech to text in the mock test was not being logged, so it is now.
+- **Card payments (Stripe).** Hosted checkout, customer portal, cancel at period end, and signed webhooks. A return from checkout never grants a plan: only a verified webhook does. Events are stored once, can arrive late or out of order, and can be redelivered without harm. A failed payment keeps the plan on for 5 days (configurable) and then turns it off, and a later payment turns it back on.
+- **Bangladesh prepaid passes.** The learner orders a pass, pays outside the app, and enters the transaction ID. An admin checks it and approves or rejects (a rejection needs a reason the learner can read). Nothing is granted before approval. One open order per learner, and one use per transaction ID. Buying the same plan again adds days. A different plan while a pass runs is refused.
+- **Subscription page.** Plan, status in plain words, manage and cancel, prices and buttons that appear only when that way of paying really works, the order panel with the reference and your instructions text, and the payment history. Quota errors now link to it.
+- **An hourly sweep** ends passes and canceled subscriptions whose period is over.
+
+**Changed from the first design.** A card subscription that is late or past due beyond grace is no longer closed by the sweep, because a late successful retry from Stripe would then be dropped and the learner would pay and get nothing. Access is still off. See PAYMENTS.md section 5.
 
 ## Test results
 
 | Suite | Result |
 |---|---|
-| Backend (unit, contract and integration, real PostgreSQL 16) | 616 passed, 1 skipped, 92 percent line coverage |
-| Migrations `0001` to `0008` | Unchanged this phase, still clean |
-| Backend lint, format and `mypy app` (128 files) | Clean |
-| Frontend (Vitest, 39 files) | 353 passed |
-| Frontend `tsc` strict, ESLint, production build, axe-core on both new pages and the charts | Clean |
+| Backend (unit, contract and integration, real PostgreSQL 16) | 768 passed, 1 skipped, 93 percent line coverage |
+| Migrations `0001` to `0009` (up, down, up, `alembic check`) | Clean |
+| Backend lint, format and `mypy app` strict (137 files) | Clean |
+| Frontend (Vitest) | 387 passed (40 files) |
+| Frontend `tsc` strict, ESLint, production build, axe-core on the subscription page | Clean |
 | Containers, Nginx, secret scan, dependency audit | Clean |
 
-mypy found one variable reused with two types in the first push, which is fixed. Details: [TESTING.md](TESTING.md).
+CI found three defects in the first pushes, all fixed: a unique-key conflict on a reused transaction ID escaped its savepoint (opening a savepoint flushes pending changes first), the route-enumeration test did not know about routes with an id in the path, and `mypy` flagged one variable reused with two types. Details: [TESTING.md](TESTING.md).
 
 ## What is not verified
 
-- **No real data.** The tests use fixed fixtures and flows against scripted providers. Nobody has looked at these charts with a real learner's six weeks of practice.
-- **The bands themselves.** Analytics faithfully draws estimates that have never been compared with an examiner's scores.
-- **Colour contrast, screen readers and keyboard use of the charts.** Automated checks pass. Nobody has used them with assistive technology.
-- **Speaking minutes** come from the time recorded per session. For a mock test that is the length of the recorded answers, and for a conversation, of the spoken turns. Typed turns count as zero minutes.
-- Everything still unverified from Phases 3 to 6.
+- **Stripe.** No real Stripe call, event or webhook has happened, because no keys were available. The tests use events written from Stripe's documentation and a stand-in for its API. Field names, the event list, how the period dates are reported (they differ between API versions) and how the invoice points to its subscription are all **[Verify]** in Stripe test mode. A test run needs your test keys and Price ids.
+- **A real manual payment.** Nobody has made, checked and approved one, and your instructions text does not exist yet.
+- **Amounts.** The app shows `plan_prices` and does not check them against Stripe. If they differ, learners are charged Stripe's amount.
+- **Costs.** No prices are entered, so the cost report shows unknown cost wherever a call has no price. Nobody has seen it with real usage. It leaves out payment fees, tax, storage and hosting.
+- Everything still unverified from Phases 3 to 7.
 
 ## Not built
 
-- The home-page dashboard sections the PRD lists (recent reports, weakness analysis, weekly activity chart), points, achievements, notifications, and the `analytics_level` tiers.
-- Anything on pronunciation, since the lab does not exist.
+- Promo codes (what a code does is undefined), tax and invoices, reminder emails (expiry, failed payment), an email when a pass is approved or rejected, a receipt for manual passes, screenshots with a manual payment.
+- A local Bangladesh gateway. None is chosen, and each needs its own eligibility and API check.
+- Access changes on refund or dispute. Both are recorded and left to a person.
+- The pronunciation lab and the study plan. The `analytics_level` tiers.
+
+## Known gap
+
+If a learner's card checkout completes while a manual pass is running, the card subscription is not recorded. The event is kept as `failed` for an admin and the learner has been charged, so an admin must refund it or resolve it by hand. Checkout is blocked while a live subscription exists, so this needs an approval during checkout.
 
 ## Decisions for you
 
 | Decision | Why it matters |
 |---|---|
-| What basic, standard and advanced analytics should include | The plan table promises three levels. Right now every plan gets everything, limited only by days of history |
-| Is a 7-day history on the Free plan what you want? | With one mock test a month, a Free learner will almost never see a band chart |
-| Approve the pronunciation lab (needs Azure Speech key and region, and your decision on en-GB phoneme feedback and reference voices) | Still the largest missing piece |
+| Prices: monthly, yearly, and BDT for passes | Nothing can be sold until `plan_prices` rows exist. The cost report is the input to this |
+| Stripe test keys and Price ids | Needed for the test-mode run that Phase 8 still owes |
+| Bangladesh: stay with manual approval, or pick a gateway | Manual approval does not scale and a person must check every payment |
+| The manual payment instructions text | Learners cannot order a pass until it is written |
+| Should a refund or a dispute remove access? | Today neither does |
+| Promo codes: what should a code do? | Not built until this is defined |
+| Tax and invoices | Needs an accountant |
+| Approve the pronunciation lab (Azure Speech key and region) | Still the largest missing piece |
+| What basic, standard and advanced analytics should include | `analytics_level` does nothing today |
 | Groq: language model, speech recognition, or not at all? | Not approved, so nothing uses it. Revoke the key you pasted in chat either way |
 
 ## Open decisions carried over
 
-Where recordings live (disk or S3), an IELTS instructor for the question bank and calibration, whether the Free plan includes the tutor, tutor voice and accent, yearly and BDT prices, Bangladesh gateway, email provider and sender, support inbox, company legal details and legal review, VM provider and domain, refund and tax policy.
+Where recordings live (disk or S3), an IELTS instructor for the question bank and calibration, whether the Free plan includes the tutor, tutor voice and accent, email provider and sender, support inbox, company legal details and legal review, VM provider and domain.
 
 ## Risks
 
-1. A chart of estimated bands looks more certain than it is. The labels, the method-change cuts and the "based on an estimate" marks reduce this and do not remove it.
-2. Everything is computed per request. That is fine for a learner's own few hundred rows, and unmeasured under real load.
+1. Money. The webhook code has never met a real Stripe event. A wrong field name would mean a paid learner gets no plan, or a plan without payment. The test-mode run is the check, and it should come before any live key.
+2. A manual approval depends on a person checking a real account statement. A mistake there is a financial mistake.
 3. Several features depend on providers nobody has called: speech recognition, the AI model, speech output.
 4. GitHub Actions are pinned by major version, not commit hash.
 5. A commit pushed by the lock-file workflow does not trigger CI by itself.

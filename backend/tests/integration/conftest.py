@@ -226,3 +226,46 @@ async def make_client(test_settings, app_state):
     yield _make
     for c in opened:
         await c.aclose()
+
+
+class StripeAPI:
+    """A stand-in for api.stripe.com. Records what we send, and fails on demand."""
+
+    def __init__(self) -> None:
+        self.requests: list[httpx.Request] = []
+        self.fail = False
+
+    def handler(self, request: httpx.Request) -> httpx.Response:
+        self.requests.append(request)
+        if self.fail:
+            return httpx.Response(500, json={"error": {"message": "boom, internal detail"}})
+        path = request.url.path
+        if path == "/v1/checkout/sessions":
+            return httpx.Response(200, json={"id": "cs_1", "url": "https://checkout.stripe.com/c/pay/cs_1"})
+        if path == "/v1/billing_portal/sessions":
+            return httpx.Response(200, json={"url": "https://billing.stripe.com/p/session/s_1"})
+        return httpx.Response(200, json={"id": path.rsplit("/", 1)[-1]})
+
+    def form(self, index: int = -1) -> dict[str, str]:
+        from urllib.parse import parse_qs
+
+        return {k: v[0] for k, v in parse_qs(self.requests[index].content.decode()).items()}
+
+
+@pytest.fixture
+def stripe_api() -> StripeAPI:
+    return StripeAPI()
+
+
+@pytest_asyncio.fixture
+async def payments_on(test_settings, app_state, stripe_api: StripeAPI) -> AsyncIterator[StripeAPI]:
+    """Card payments switched on, talking to the stand-in Stripe above. Without this fixture they are off."""
+    from app.payments.stripe_provider import StripeProvider
+
+    http = httpx.AsyncClient(transport=httpx.MockTransport(stripe_api.handler))
+    test_settings.payments_enabled = True
+    app_state.stripe = StripeProvider(
+        secret_key="sk_test_not_real", webhook_secret="whsec_test_not_real", http=http
+    )
+    yield stripe_api
+    await http.aclose()

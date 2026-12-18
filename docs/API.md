@@ -71,6 +71,22 @@ Validation failures use status 422 with `code: "validation_error"` and `details.
 | `GET /plans` | none | Active plans with their limits, and prices if an admin has added any. `payments_enabled` is false until payments exist. Limits come from the database, so the pricing page cannot disagree with what is enforced |
 | `POST /contact` | none | Body: `{name, email, message (10-2000 chars), website}`. `website` is a honeypot and must be empty. Emails `SUPPORT_EMAIL` with Reply-To set to the sender. The subject is fixed, so user text cannot inject headers. `503 contact_unavailable` when `SUPPORT_EMAIL` is empty. Rate limited per IP |
 
+## Subscriptions and payments (Phase 8)
+
+Payments are off unless `PAYMENTS_ENABLED=true`. Card payments also need both Stripe secrets. See [PAYMENTS.md](PAYMENTS.md).
+
+| Method and path | Auth | Notes |
+|---|---|---|
+| `GET /subscriptions/current` | bearer | `payments_enabled`, `card_payments_available`, `manual_payments_available`, the live `subscription` (status, provider, `kind`, plan, `current_period_end`, `cancel_at_period_end`, `grace_until`, `grants_access`), the `open_manual_order` and the owner's `manual_payment_instructions` (only while payments are on) |
+| `GET /subscriptions/payments` | bearer | The learner's payments, newest first. Manual payments show the reference and the transaction ID. Card payments link to Stripe's invoice |
+| `POST /subscriptions/checkout` | verified | Body `{plan_code, interval: month\|year}`. Returns `{url}` of Stripe's hosted page. Grants nothing. `503 payments_unavailable`, `404 price_not_found`, `409 already_subscribed`, `502 payment_provider_error` (never repeats Stripe's message) |
+| `POST /subscriptions/portal` | bearer | Returns `{url}` of Stripe's customer portal. `404 no_billing_account` |
+| `POST /subscriptions/cancel` | bearer | Card subscriptions: cancel at the end of the paid period. `409 pass_cannot_be_canceled` for a prepaid pass, `404 no_subscription` |
+| `POST /subscriptions/manual-orders` | verified | Body `{plan_code, duration_days}`. `201` with the order and its reference. `503` until payments are on and the instructions are written. `409 order_already_open`, `already_subscribed`, `different_pass_active` |
+| `POST /subscriptions/manual-orders/{id}/submit` | bearer | Body `{transaction_id}` (4 to 60 letters, digits, `.`, `_`, `-`; stored upper-case). Moves the order to `pending_review`. `409 transaction_already_used`, `order_not_open`. Another learner's order is `404` |
+| `POST /subscriptions/manual-orders/{id}/withdraw` | bearer | Closes an order not yet sent for review |
+| `POST /webhooks/stripe` | signature | Stripe only. Raw body, `Stripe-Signature` header. `400 invalid_signature` (nothing stored), `200 {status}` (`subscription_created`, `payment_succeeded`, `duplicate`, `ignored`, `unknown_price`, ...), `500 webhook_retry` when an event arrived ahead of its subscription so Stripe delivers it again, `503` when Stripe is not configured, `429`, `413` |
+
 ## Admin
 
 All admin routes need a database-granted permission. Anonymous callers get `401`, authenticated users without the permission get `403`. A test enumerates every `/admin` route so a new one cannot ship without a guard.
@@ -82,6 +98,15 @@ All admin routes need a database-granted permission. Anonymous callers get `401`
 | `GET /admin/ai-usage?days=30` | `admin:system:read` | Calls, tokens and cost for the window, grouped by provider and model, feature, status and day, plus the failure rate. Cost sums only calls whose price was known, and `calls_with_unknown_cost` says how many were not |
 | `GET /admin/system/ai-pricing` | `admin:system:read` | The price table (USD per million tokens). Warns when empty |
 | `PUT /admin/system/ai-pricing` | `admin:system:write` | Replace the price table. Validated, audit-logged. `422 invalid_pricing` |
+| `GET /admin/costs?days=30` | `admin:system:read` | The cost model: per feature and capability, calls, tokens, audio seconds, characters, known language-model cost, estimated speech cost and calls with an unknown cost. Also the mock-test cost (an average only when every call in it has a price). Unknown is never zero |
+| `GET /admin/system/speech-pricing` | `admin:system:read` | Speech prices: speech to text in USD per audio minute, text to speech in USD per million characters, each with a start date |
+| `PUT /admin/system/speech-pricing` | `admin:system:write` | Replace the speech prices. Validated, audit-logged. `422 invalid_pricing` |
+| `GET /admin/system/manual-payment-instructions` | `admin:payments:read` | The text shown to learners who order a prepaid pass |
+| `PUT /admin/system/manual-payment-instructions` | `admin:system:write` | Body `{text}` (10 to 2000 characters). Audit-logged |
+| `GET /admin/payments` | `admin:payments:read` | Paginated. Filters `status`, `provider`. Includes the learner's email, the reference and the transaction ID |
+| `GET /admin/payments/webhook-events` | `admin:payments:read` | Gateway events, newest first. Filter `status` (`failed` ones were not applied and need a person) |
+| `POST /admin/payments/{id}/approve` | `admin:payments:approve` | A manual payment in `pending_review`. Grants or extends the pass. Audit-logged. `409` if it is not reviewable, if the learner has a card subscription, or has a pass for another plan |
+| `POST /admin/payments/{id}/reject` | `admin:payments:approve` | Body `{note}` (the learner sees it). Audit-logged |
 | `GET /admin/system/providers` | `admin:system:read` | State of each AI and speech provider: `configured`, `not_configured` (with the names of missing settings, never values), `disabled`, `dev_fallback` |
 
 ## IELTS mock test (Phase 4)
@@ -173,6 +198,8 @@ All routes need a signed-in user and are limited to the days the learner's plan 
 
 `ielts.evaluate` (queued when a test finishes) transcribes each answer, measures the transcript, runs the evaluation and saves the report. It retries with a growing delay when a provider is struggling, and after the last attempt it marks the report failed and gives the allowance back. `tutor.report` (queued when a conversation of 3 or more turns ends) writes the end-of-session feedback and retries like `ielts.evaluate`. `tutor.sweep` (beat, every five minutes) ends conversations idle for 30 minutes, queues feedback that was never queued, and resets stuck jobs. `ielts.sweep` (beat, every two minutes) moves on tests nobody is looking at, queues reports that were never queued, and deletes recordings past their retention date.
 
+`billing.sweep` (Celery beat, hourly) ends prepaid passes and canceled subscriptions whose paid period is over. It never closes a card subscription that is only late: the gateway may still renew it.
+
 `accounts.purge` (Celery beat, hourly) permanently deletes accounts whose grace period has ended, and removes login sessions that expired more than 30 days ago and one-time tokens more than 7 days after use or expiry.
 
 ## Error codes added in Phase 3
@@ -188,4 +215,4 @@ All routes need a signed-in user and are limited to the days the learner's plan 
 
 ## Not built yet
 
-Listed in the roadmap: the pronunciation lab, subscriptions and payments, remaining admin routes.
+Listed in the roadmap: the pronunciation lab, promo codes, a Bangladesh payment gateway, remaining admin routes.

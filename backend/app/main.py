@@ -15,7 +15,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from app.ai.factory import build_llm
 from app.ai.gateway import AIGateway
 from app.api.deps import AppState
-from app.api.v1 import admin, analytics, auth, health, ielts, learning, public, tutor, usage, users
+from app.api.v1 import admin, analytics, auth, billing, health, ielts, learning, public, tutor, usage, users
 from app.core.config import Settings, get_settings
 from app.core.db import create_engine, create_session_factory
 from app.core.errors import AppError, error_body, map_provider_error
@@ -25,6 +25,7 @@ from app.core.provider_errors import ProviderError
 from app.core.provider_status import ProviderState, evaluate_all
 from app.core.rate_limit import RedisRateLimiter
 from app.middleware.request_context import RequestContextMiddleware
+from app.payments.factory import build_stripe
 from app.services.email import build_email_sender
 from app.speech.factory import build_stt, build_tts
 from app.storage.factory import build_storage
@@ -57,6 +58,7 @@ def create_app(settings: Settings | None = None, state: AppState | None = None) 
                 stt=build_stt(settings, http),
                 tts=build_tts(settings, http),
                 storage=build_storage(settings),
+                stripe=build_stripe(settings, http),
                 jobs=CeleryJobQueue(),
             )
             closers = [http.aclose, redis.aclose, engine.dispose]
@@ -149,6 +151,8 @@ def create_app(settings: Settings | None = None, state: AppState | None = None) 
     app.include_router(ielts.router, prefix=prefix)
     app.include_router(tutor.router, prefix=prefix)
     app.include_router(analytics.router, prefix=prefix)
+    app.include_router(billing.router, prefix=prefix)
+    app.include_router(billing.webhooks, prefix=prefix)
     app.include_router(learning.vocabulary, prefix=prefix)
     app.include_router(learning.grammar, prefix=prefix)
     app.include_router(learning.practice, prefix=prefix)

@@ -20,6 +20,7 @@ from app.core.net import resolve_client_ip
 from app.core.rate_limit import RateLimiter
 from app.core.security import decode_access_token
 from app.models.identity import User
+from app.payments.interfaces import PaymentProvider
 from app.repositories.users import UserRepository
 from app.services.analytics_service import AnalyticsService
 from app.services.auth_service import AuthService, ClientInfo
@@ -29,6 +30,7 @@ from app.services.google_oauth import IdTokenVerifier, verify_google_id_token
 from app.services.grammar_service import GrammarService
 from app.services.practice_service import PracticeService
 from app.services.quota_service import utcnow
+from app.services.subscription_service import SubscriptionService
 from app.services.tutor_service import TutorService
 from app.services.user_service import UserService
 from app.services.vocabulary_service import VocabularyService
@@ -53,6 +55,7 @@ class AppState:
     stt: SpeechToTextProvider | None = None
     tts: TextToSpeechProvider | None = None
     storage: ObjectStorage | None = None
+    stripe: PaymentProvider | None = None
     jobs: JobQueue = field(default_factory=CeleryJobQueue)
     probe: AudioProbe = measure_duration_ms
     # Tests replace this to move time. Production uses the real clock.
@@ -140,6 +143,11 @@ def get_analytics_service(db: Db, state: State) -> AnalyticsService:
     return AnalyticsService(db, session_factory=state.session_factory, clock=state.clock)
 
 
+def get_subscription_service(db: Db, state: State) -> SubscriptionService:
+    return SubscriptionService(db, settings=state.settings, stripe=state.stripe, clock=state.clock)
+
+
+SubscriptionSvc = Annotated[SubscriptionService, Depends(get_subscription_service)]
 AnalyticsSvc = Annotated[AnalyticsService, Depends(get_analytics_service)]
 VocabularySvc = Annotated[VocabularyService, Depends(get_vocabulary_service)]
 GrammarSvc = Annotated[GrammarService, Depends(get_grammar_service)]

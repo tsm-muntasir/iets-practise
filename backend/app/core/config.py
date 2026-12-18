@@ -56,6 +56,10 @@ class Settings(BaseSettings):
     deletion_grace_days: int = 14
     # Payments are not available yet. Pricing pages read this to say so honestly.
     payments_enabled: bool = False
+    stripe_secret_key: SecretStr | None = None
+    stripe_webhook_secret: SecretStr | None = None
+    # Days a learner keeps their plan after a failed renewal payment. Provisional.
+    payment_grace_days: int = 5
 
     # Email
     email_backend: Literal["console", "smtp"] = "console"
@@ -76,6 +80,7 @@ class Settings(BaseSettings):
     rl_account_actions: tuple[int, int] = (5, 3600)  # password change, deletion request
     rl_export_user: tuple[int, int] = (3, 3600)
     rl_contact_ip: tuple[int, int] = (5, 3600)
+    rl_webhook_ip: tuple[int, int] = (600, 60)  # per sender address; the signature is the real check
     rl_tutor_speech: tuple[int, int] = (120, 3600)  # tutor replies read aloud, per learner
 
     # Provider selection (see docs/PROVIDERS.md). "none" disables a capability.

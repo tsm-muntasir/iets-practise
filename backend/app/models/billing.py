@@ -133,6 +133,9 @@ class Subscription(Base):
     auto_renew: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("false"))
     canceled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     grace_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # When the last gateway event that changed the status happened.
+    # A late, older event cannot undo a newer one.
+    last_event_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = created_at_col()
     updated_at: Mapped[datetime] = updated_at_col()
 
@@ -144,6 +147,13 @@ class Payment(Base):
         CheckConstraint("amount_minor >= 0", name="amount_non_negative"),
         UniqueConstraint("provider", "provider_payment_id"),
         Index("ix_payments_user_id_created_at", "user_id", "created_at"),
+        # One manual payment at a time per learner: it limits what a bad actor can queue up for an admin.
+        Index(
+            "uq_payments_one_open_manual_per_user",
+            "user_id",
+            unique=True,
+            postgresql_where=text("provider = 'manual' AND status IN ('pending', 'pending_review')"),
+        ),
     )
 
     id: Mapped[uuid.UUID] = uuid_pk()
@@ -151,6 +161,7 @@ class Payment(Base):
     subscription_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("subscriptions.id", ondelete="SET NULL")
     )
+    plan_price_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("plan_prices.id", ondelete="SET NULL"))
     provider: Mapped[str] = mapped_column(String(20), nullable=False)
     provider_payment_id: Mapped[str | None] = mapped_column(String(120))
     amount_minor: Mapped[int] = mapped_column(Integer, nullable=False)

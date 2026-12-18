@@ -76,6 +76,10 @@ UTC day boundaries are used (not the learner's timezone) so that changing a time
 4. Record each change and the data behind it in `docs/DEVELOPMENT_PROGRESS.md`.
 
 
+## 8e. Billing (Phase 8)
+
+A plan's limits apply while a subscription grants the plan, and stop when it does not: a card subscription at the end of the paid period (or after the grace period of a failed payment), and a prepaid pass at its end date. Monthly allowances of a paid plan follow the subscription's own billing period. A learner who is not entitled falls back to Free, and nothing they made is deleted. The cost report (`GET /admin/costs`) is the input for section 7. It cannot suggest prices or limits until prices for language-model and speech calls are entered. See [PAYMENTS.md](PAYMENTS.md).
+
 ## 8d. Analytics (Phase 7)
 
 `history_days` is enforced: it limits every analytics answer and the history list to that many recent days, counted in the learner's own calendar. Older data is **kept, not deleted**, and appears again if the limit is raised. **`analytics_level` (basic, standard, advanced) is not enforced**, because nothing defines what each level should include. Analytics call no model and cost the learner nothing.

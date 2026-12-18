@@ -68,6 +68,8 @@ Users with no row are on Free. Entitlement resolution is a single service functi
 
 **payments** : id PK, user_id? FK SET NULL, subscription_id? FK SET NULL, provider, provider_payment_id, amount_minor, currency, status (`pending|pending_review|succeeded|failed|refunded|rejected`), failure_reason?, invoice_url?, paid_at?, manual_reference? (transaction ID for manual or prepaid payments), reviewed_by? FK SET NULL, reviewed_at?, review_note?, created_at. Status adds `pending_review` for manual payments. UQ `(provider, provider_payment_id)`. IX `(user_id, created_at)`.
 
+**As built in Phase 8 (migration `0009_payments`).** `subscriptions.last_event_at` is the time of the last gateway event that changed the status, so an older event cannot undo a newer one. `payments.plan_price_id` (FK `plan_prices`, SET NULL) records what a payment was for. A partial unique index `uq_payments_one_open_manual_per_user` on `(user_id) WHERE provider = 'manual' AND status IN ('pending','pending_review')` allows one open manual order per learner. For manual payments `manual_reference` holds our reference (`SM-XXXXXXXX`) and `provider_payment_id` holds the learner's transaction ID, which the existing unique constraint makes single-use across all learners. For Stripe, `provider_payment_id` is the invoice id, so a replayed event cannot record a payment twice. `webhook_events.payload` keeps only the normalised event.
+
 **webhook_events** (idempotency) : id PK, provider, event_id, event_type, payload jsonb, status (`received|processed|failed`), error?, received_at, processed_at?. UQ `(provider, event_id)`.
 
 **promo_codes** : id PK, code UQ (case-insensitive), discount_type (`percent|amount`), discount_value, plan_id? FK, max_redemptions?, redeemed_count, valid_from?, valid_until?, is_active, created_by? FK SET NULL.
@@ -188,7 +190,7 @@ Migrations are written per phase, so each phase is deployable and reversible.
 | `0004_practice_core` | 4 | calibration_samples, human_ratings, calibration_runs, calibration_run_scores, practice_sessions, speaking_recordings, transcripts, conversation_messages, ielts_questions, cue_cards, cue_card_questions, ielts_mock_tests, ielts_test_turns, speaking_evaluations, skill_scores |
 | `0005_learning` | 6 | grammar_errors, pronunciation_evaluations, pronunciation_difficulties, vocabulary_items, user_vocabulary, vocabulary_reviews, exercises, practice_topics, learning_resources, daily_challenges, challenge_completions |
 | `0006_progress` | 7 | progress_snapshots, achievements, user_achievements, notifications |
-| `0007_promos` | 8 | promo_codes, promo_redemptions |
+| `0009_payments` | 8 | `subscriptions.last_event_at`, `payments.plan_price_id`, one open manual payment per learner. **Promo tables were planned for Phase 8 and are not built** |
 
 Notes
 - `learning_goals` is created in `0001_identity` because onboarding (Phase 1) stores goals there. Section 3 groups tables by domain, and this table is authoritative for timing.

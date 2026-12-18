@@ -240,18 +240,13 @@ Privacy
 
 ## 11. Payments
 
-```python
-class PaymentProvider(Protocol):
-    async def create_checkout(self, user, plan, *, success_url, cancel_url) -> CheckoutSession: ...
-    async def cancel_subscription(self, subscription) -> None: ...
-    async def create_portal_session(self, user) -> str: ...
-    def verify_and_parse_webhook(self, headers, raw_body) -> PaymentEvent: ...   # raises on bad signature
-```
+**As built in Phase 8** (full detail in [PAYMENTS.md](PAYMENTS.md)). The interface is in `app/payments/interfaces.py`: `create_checkout`, `parse_webhook` (verifies the signature on the raw body, then returns one normalised `PaymentEvent` or `None`), `cancel_at_period_end` and `create_portal_session`. The subscription rules are a pure state machine (`app/core/subscription.py`), applied by `SubscriptionService`, so a gateway can be added or replaced without touching them.
 
-- Stripe is the first implementation (Checkout plus Billing Portal, subscriptions, invoices).
-- The Bangladesh gateway is chosen in Phase 8 after checking which candidates (for example SSLCommerz or bKash) support recurring billing, since many local gateways do one-off payments only. If recurring is unsupported, local payments are sold as prepaid fixed-term passes (30 or 90 days) that map to the same `subscriptions` model. This is a product decision to confirm.
-- Entitlements derive only from `subscriptions.status` and `current_period_end`, which change only in webhook handlers. The success redirect page polls the server and never grants access itself.
-- Failed payment: status `past_due`, grace period (default 5 days), reminder notifications, then downgrade to Free. Data is retained.
+- Stripe is the only gateway built (hosted Checkout, customer portal, subscriptions). It has not been run against Stripe.
+- No Bangladesh gateway is built or chosen. Local payments are prepaid fixed-term passes bought outside the app and approved by an admin. They use the same `subscriptions` model (`provider = manual`, `auto_renew = false`).
+- Entitlements derive only from the subscription row, which changes only through a verified webhook, an admin's approval of a manual payment, or the expiry sweep. The success redirect page waits for the server and never grants access itself.
+- Failed payment: `past_due` with a grace period (default 5 days). The plan turns off at the end of grace. A late successful payment turns it back on. The record is not closed by the sweep (see PAYMENTS.md section 5).
+- Reminder emails are not built.
 
 ## 12. Background jobs (Celery)
 
