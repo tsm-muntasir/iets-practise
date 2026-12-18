@@ -56,6 +56,10 @@ class Settings(BaseSettings):
     deletion_grace_days: int = 14
     # Payments are not available yet. Pricing pages read this to say so honestly.
     payments_enabled: bool = False
+    stripe_secret_key: SecretStr | None = None
+    stripe_webhook_secret: SecretStr | None = None
+    # Days a learner keeps their plan after a failed renewal payment. Provisional.
+    payment_grace_days: int = 5
 
     # Email
     email_backend: Literal["console", "smtp"] = "console"

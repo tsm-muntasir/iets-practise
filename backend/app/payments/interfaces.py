@@ -1,9 +1,7 @@
-"""Payment provider interface. See docs/PAYMENTS.md.
+"""Payment provider interface and the normalised events every gateway is turned into.
 
-Only the contract exists. No gateway is integrated: Stripe arrives in Phase 8, and a Bangladesh
-gateway is not chosen until merchant eligibility and commercial terms are confirmed. Subscription
-business logic depends on these types only, so adding or replacing a gateway touches no business
-rules.
+Subscription business logic (app/core/subscription.py, app/services/subscription_service.py) depends on these
+types only, so adding or replacing a gateway touches no business rules. See docs/PAYMENTS.md.
 """
 
 from collections.abc import Mapping
@@ -14,6 +12,7 @@ from typing import Protocol
 
 
 class PaymentEventType(StrEnum):
+    CHECKOUT_COMPLETED = "checkout_completed"
     PAYMENT_SUCCEEDED = "payment_succeeded"
     PAYMENT_FAILED = "payment_failed"
     SUBSCRIPTION_UPDATED = "subscription_updated"
@@ -41,29 +40,38 @@ class CheckoutSession:
 
 
 @dataclass(frozen=True)
-class VerifiedPayment:
-    provider: str
-    provider_payment_id: str
-    amount_minor: int
-    currency: str
-    paid_at: datetime
-
-
-@dataclass(frozen=True)
 class PaymentEvent:
+    """One thing that happened at the gateway. Fields a gateway cannot supply are None."""
+
     provider: str
-    event_id: str  # unique per provider, used for idempotency
+    event_id: str  # unique per provider: the idempotency key
     type: PaymentEventType
-    provider_subscription_id: str | None
-    provider_payment_id: str | None
-    amount_minor: int | None
-    currency: str | None
-    period_end: datetime | None
     occurred_at: datetime
+    user_id: str | None = None  # our user id, carried by the checkout so it cannot be forged by a redirect
+    provider_customer_id: str | None = None
+    provider_subscription_id: str | None = None
+    provider_price_id: str | None = None
+    provider_payment_id: str | None = None
+    amount_minor: int | None = None
+    currency: str | None = None
+    invoice_url: str | None = None
+    period_start: datetime | None = None
+    period_end: datetime | None = None
+    cancel_at_period_end: bool | None = None
+    provider_status: str | None = None  # the gateway's own status word, mapped by the state machine
+    failure_reason: str | None = None
 
 
 class PaymentSignatureError(Exception):
     """A webhook failed signature or timestamp verification and must be rejected."""
+
+
+class PaymentProviderError(Exception):
+    """The gateway could not do what was asked. The message is safe to log, never to show to a learner."""
+
+    def __init__(self, message: str, *, status: int | None = None) -> None:
+        super().__init__(message)
+        self.status = status
 
 
 class PaymentProvider(Protocol):
@@ -71,17 +79,25 @@ class PaymentProvider(Protocol):
     capabilities: PaymentCapabilities
 
     async def create_checkout(
-        self, *, user_id: str, plan_price_id: str, success_url: str, cancel_url: str, idempotency_key: str
+        self,
+        *,
+        user_id: str,
+        email: str | None,
+        provider_price_id: str,
+        success_url: str,
+        cancel_url: str,
+        idempotency_key: str,
     ) -> CheckoutSession: ...
 
-    async def verify_payment(self, reference: str) -> VerifiedPayment:
-        """Ask the gateway directly. Used where the redirect or callback cannot be trusted alone."""
+    def parse_webhook(
+        self, headers: Mapping[str, str], raw_body: bytes, now: datetime
+    ) -> PaymentEvent | None:
+        """Verify the signature on the raw body, then normalise. None for events we do not act on.
+
+        Raise PaymentSignatureError if the signature or its timestamp is not valid.
+        """
         ...
 
-    def parse_webhook(self, headers: Mapping[str, str], raw_body: bytes) -> PaymentEvent:
-        """Verify the signature on the raw body, then normalise. Raise PaymentSignatureError if invalid."""
-        ...
+    async def cancel_at_period_end(self, provider_subscription_id: str) -> None: ...
 
-    async def cancel(self, provider_subscription_id: str) -> None: ...
-
-    async def create_portal_session(self, provider_customer_id: str) -> str | None: ...
+    async def create_portal_session(self, provider_customer_id: str, return_url: str) -> str: ...
